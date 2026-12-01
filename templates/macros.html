@@ -1,0 +1,13 @@
+{% macro result_table(result,empty='No records match these conditions.') %}
+{% if result.rows %}
+<div class="table-scroll"><table><thead><tr>{% for column in result.columns %}<th scope="col">{{ column|replace('_',' ')|capitalize }}</th>{% endfor %}</tr></thead><tbody>
+{% for row in result.rows %}<tr>{% for cell in row %}<td>{% set column=result.columns[loop.index0] %}{% if column=='run_id' %}<a class="record-link" href="{{ url_for('run_detail',run_id=cell) }}">Run {{ cell }}</a>{% elif column=='variable_id' %}<a class="record-link" href="{{ url_for('variable_detail',variable_id=cell) }}">{{ cell }}</a>{% elif column=='query_id' %}<a class="record-link" href="{{ url_for('history_detail',query_id=cell) }}">#{{ cell }}</a>{% elif cell in ['Pass','Fail','answered','pending','failed'] %}<span class="pill {{ 'success' if cell in ['Pass','answered'] else 'danger' if cell in ['Fail','failed'] else 'neutral' }}">{{ cell }}</span>{% elif cell is none %}<span class="missing">Missing</span>{% elif cell is mapping %}<code>{{ cell|tojson }}</code>{% else %}{{ cell|number }}{% endif %}</td>{% endfor %}</tr>{% endfor %}
+</tbody></table></div>
+{% if result.truncated %}<p class="notice warning">Showing the first {{ result.limit }} rows. The result is truncated.</p>{% endif %}
+{% else %}<div class="empty"><span aria-hidden="true">◇</span><h3>No matching records</h3><p>{{ empty }}</p></div>{% endif %}
+{% endmacro %}
+
+{% macro verification_panel(verification) %}
+<div class="verification"><div class="section-heading"><h3>Result verification</h3><span class="pill {{ 'success' if verification.passed else 'danger' }}">{{ 'Checks passed' if verification.passed else 'Check failed' }}</span></div>
+{% for check in verification.checks %}<p><span class="check">{{ '✓' if check.passed else '×' }}</span>{{ check.label }}</p>{% endfor %}<p class="subtle">{{ verification.note }}</p></div>
+{% endmacro %}

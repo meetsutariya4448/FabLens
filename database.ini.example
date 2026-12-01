@@ -1,0 +1,13 @@
+[reader]
+host = localhost
+port = 5432
+database = fablens
+user = fablens_reader
+password = REPLACE_WITH_LOCAL_PASSWORD
+
+[logger]
+host = localhost
+port = 5432
+database = fablens
+user = fablens_logger
+password = REPLACE_WITH_LOCAL_PASSWORD

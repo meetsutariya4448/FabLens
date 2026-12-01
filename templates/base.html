@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>{% block title %}Manufacturing Analysis{% endblock %} · FabLens</title>
+  <link rel="stylesheet" href="{{ url_for('static',filename='style.css') }}">
+  <script src="{{ url_for('static',filename='script.js') }}" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<aside class="sidebar" id="navigation">
+  <a class="brand" href="{{ url_for('index') }}"><span class="brand-mark">F</span><span>FabLens<small>MANUFACTURING ANALYSIS</small></span></a>
+  <p class="nav-label">WORKSPACE</p>
+  <nav aria-label="Main navigation">
+    {% for key,label,endpoint,symbol in [('overview','Overview','index','◫'),('analyst','AI Analyst','analyst','◇'),('runs','Manufacturing runs','runs','▤'),('variables','Process variables','variables','▥')] %}
+    <a class="nav-link {{ 'selected' if active==key }}" href="{{ url_for(endpoint) }}" {% if active==key %}aria-current="page"{% endif %}><span aria-hidden="true">{{ symbol }}</span>{{ label }}</a>
+    {% endfor %}
+    <a class="nav-link {{ 'selected' if active=='analysis' }}" href="{{ url_for('analysis',kind='differences') }}"><span aria-hidden="true">▧</span>Quality analysis</a>
+    <a class="nav-link {{ 'selected' if active=='history' }}" href="{{ url_for('history') }}"><span aria-hidden="true">◷</span>Execution history</a>
+    <a class="nav-link {{ 'selected' if active=='schema' }}" href="{{ url_for('schema') }}"><span aria-hidden="true">⊞</span>Database schema</a>
+  </nav>
+  <div class="sidebar-bottom"><span class="db-symbol">▱</span><strong>SECOM dataset</strong><p>PostgreSQL · local workspace</p><p class="subtle">Group 1 · Flying Chappal</p></div>
+</aside>
+<div class="workspace">
+  <header class="topbar"><div><button type="button" class="menu-button" id="menu-toggle" aria-controls="navigation" aria-expanded="false">Menu</button><span>FabLens <span class="divider">/</span> Manufacturing quality</span></div><span class="pill neutral">SECOM · 2008</span></header>
+  <main id="main">
+    {% with messages=get_flashed_messages(with_categories=true) %}{% for category,message in messages %}<div class="notice {{ category }}" role="status">{{ message }}</div>{% endfor %}{% endwith %}
+    {% block content %}{% endblock %}
+  </main>
+  <footer class="footer">FabLens · Semiconductor manufacturing quality analysis<span>CSE 412 · Group 1</span></footer>
+</div>
+</body></html>

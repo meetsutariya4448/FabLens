@@ -1,0 +1,38 @@
+FabLens changes beyond the preserved Phase 2 files
+
+Originals
+01_schema.sql, 02_load_data.sql and 03_queries.sql remain byte-for-byte unchanged.
+Both original PDF reports remain unchanged in originals/.
+No schema columns, keys, foreign keys, CHECK constraints or indexes were removed or changed.
+
+Analytical queries in queries.py
+
+Request 1: retain the Phase 2 signed standardized mean difference. Require both group means, filter nonpositive deviations, and break ties by variable ID. This prevents undefined differences from ranking first under PostgreSQL DESC NULL ordering.
+
+Request 2: retain the Phase 2 global mean/sample-standard-deviation rule, failed runs and at least three abnormal measurements. Bind the threshold as a parameter (default 3). Remove LIMIT 20 and add a stable run-ID tie break. Actual data returns 64 matching failed runs at threshold 3, all within the application's displayed result bound.
+
+Request 3: retain missingness count/percentage with NULLs in existing measurement rows. Include the denominator in results. The result count is a validated value parameter.
+
+Request 4: retain group comparison for variable IDs. Bind the list as a PostgreSQL array using ANY(%s). Include missing counts and MIN/MAX, consistent with the proposal's requested aggregate operations.
+
+Request 5: pending an approved distance method. No implementation is claimed.
+
+Request 6: retain the Phase 2 count and window-denominator percentage query.
+
+Request 7: execute the failed-run-average query rather than only storing it as log text. Require at least one observed reading, use NULLS LAST and variable-ID tie breaks.
+
+Controlled logging
+
+INSERT pending requests and actual tool calls; UPDATE completed status, actual SQL and provenance with returned query IDs. Durations are measured. Failed calls remain in history. No automatic deletion of failed activity and no hardcoded IDs for new activity.
+
+The original synthetic seeds are preserved and identified in the interface. They are not treated as evidence of live LLM execution.
+
+Access control
+
+setup_database.py grants separate non-owner reader and logger roles. The reader has SELECT on the five data tables and no TEMP privilege. The logger has controlled log writes and history access, without manufacturing-data write access.
+
+execute_sql accepts only exact reviewed SQL templates. User parameters are validated and bound separately. It does not accept generic generated SQL. No prefix-only or keyword-only safety claim is made.
+
+Data handling
+
+Use the actual original Kaggle CSV located in the older course-project archive. Header, column count, row count and labels were validated. The unchanged Phase 2 loader imports timestamps as written. No silent date reinterpretation, missing-value imputation, feature naming, sensor semantics or data replacement was introduced.

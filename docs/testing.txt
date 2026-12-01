@@ -1,0 +1,56 @@
+FabLens actual testing evidence
+December 1, 2026
+
+Environment: Python 3.14; PostgreSQL 15.19; Flask 3.1.3; psycopg2-binary 2.9.13.
+No live ASU LLM test was possible; no API configuration or alternative provider is present.
+Run similarity was not implemented because its unspecified method was not approved.
+
+Automated checks
+Command: python -m unittest discover -s tests -v
+Database: actual populated local fablens database.
+Independent reference: included original CSV and Python statistics, not hardcoded result tables.
+
+test_abnormal_analysis_returns_all_matching_failed_runs (test_fablens.FabLensTests.test_abnormal_analysis_returns_all_matching_failed_runs) ... ok
+test_arbitrary_sql_is_rejected (test_fablens.FabLensTests.test_arbitrary_sql_is_rejected) ... ok
+test_database_permissions_independently_block_writes (test_fablens.FabLensTests.test_database_permissions_independently_block_writes) ... ok
+test_difference_ranking_excludes_undefined_groups (test_fablens.FabLensTests.test_difference_ranking_excludes_undefined_groups) ... ok
+test_failed_means_match_source_csv (test_fablens.FabLensTests.test_failed_means_match_source_csv) ... ok
+test_group_comparison_matches_source_csv (test_fablens.FabLensTests.test_group_comparison_matches_source_csv) ... ok
+test_missingness_ranking_matches_source_csv (test_fablens.FabLensTests.test_missingness_ranking_matches_source_csv) ... ok
+test_parameter_validation_and_injection (test_fablens.FabLensTests.test_parameter_validation_and_injection) ... ok
+test_pass_fail_encoding (test_fablens.FabLensTests.test_pass_fail_encoding) ... ok
+test_pending_features_are_explicit (test_fablens.FabLensTests.test_pending_features_are_explicit) ... ok
+test_real_logging_and_failed_attempt_retention (test_fablens.FabLensTests.test_real_logging_and_failed_attempt_retention) ... ok
+test_routes_forms_and_security_headers (test_fablens.FabLensTests.test_routes_forms_and_security_headers) ... ok
+test_schema_and_real_data_counts (test_fablens.FabLensTests.test_schema_and_real_data_counts) ... ok
+test_verify_result_rejects_inconsistent_rows (test_fablens.FabLensTests.test_verify_result_rejects_inconsistent_rows) ... ok
+
+----------------------------------------------------------------------
+Ran 14 tests in 3.632s
+
+OK
+
+Browser checks
+All six available analysis forms were submitted through the actual browser and showed real result rows and verification.
+Verified run outcome filtering, variable search and detail, run 825, query/tool history, generated SQL disclosure, schema catalog display and the honest pending API message.
+Desktop overview tested at 1440x1000: document width 1440, viewport width 1440.
+Mobile overview tested at 390x844: document width 390, viewport width 390. Menu opened and navigation to manufacturing runs succeeded. The temporary viewport override was reset.
+Actual screenshots are stored in docs/screenshots/ and used in both documents.
+
+Database dump and restoration
+{
+  "server": "PostgreSQL 15.19",
+  "database": "fablens",
+  "restore_database": "fablens_restore_final_20261201",
+  "counts": "1567|1567|590|924530|41951|28|62\n5",
+  "dump_sha256": "930a27f67ce74850f3e0fb9391eb351645a9f9e3910fa000e7913712bbf0f949",
+  "dump_bytes": 13282179,
+  "restore_passed": true
+}
+
+Count order: manufacturing_run, quality_result, process_variable, process_measurement, NULL readings, agent_query, tool_invocation; second line is public-schema foreign-key count.
+The dump is a plain pg_dump export with no owner or ACL statements. Restoration was into a newly created separate database; source and restored data/log counts and five foreign keys match.
+The source manufacturing data was not modified by tests. Test and manual-check activity is retained in the application logging tables. Original report/SQL files remain unchanged.
+
+Limits
+No claim is made of generic generated-SQL support, live LLM behavior, statistical similarity, PostgreSQL 16 execution, a recorded video, YouTube upload or a published GitHub repository.

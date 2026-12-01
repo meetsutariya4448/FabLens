@@ -1,0 +1,27 @@
+{% extends 'base.html' %}{% from 'macros.html' import result_table %}
+{% block title %}Overview{% endblock %}
+{% block content %}
+<div class="page-heading"><div><p class="eyebrow">MANUFACTURING INTELLIGENCE</p><h1>Manufacturing overview</h1><p class="lead">Explore semiconductor runs, compare quality groups, and trace every analysis to its data.</p></div><a class="button primary" href="{{ url_for('analysis',kind='differences') }}">Explore quality analysis</a></div>
+<div class="stats-grid">
+  <article class="stat"><span>Manufacturing runs</span><strong>{{ summary[0]|number }}</strong><small>Timestamped manufacturing observations</small></article>
+  <article class="stat"><span>Process variables</span><strong>{{ summary[1]|number }}</strong><small>Anonymous sensor features · IDs 0–589</small></article>
+  <article class="stat"><span>Measurement slots</span><strong>{{ summary[2]|number }}</strong><small>{{ summary[4]|number }} nonmissing readings</small></article>
+  <article class="stat"><span>Missing readings</span><strong>{{ '%.2f'|format(100*summary[3]/summary[2]) if summary[2] else '0' }}<em>%</em></strong><small>{{ summary[3]|number }} slots contain NULL</small></article>
+</div>
+<div class="dashboard-grid">
+  <section class="card"><div class="section-heading"><div><h2>Manufacturing outcomes</h2><p>Quality labels across the full dataset</p></div><span class="pill neutral">All runs</span></div>
+  {% for row in outcomes.rows %}<div class="outcome-row"><span class="legend {{ row[0]|lower }}"></span><strong>{{ row[0] }}</strong><span>{{ row[1]|number }} runs</span><b>{{ row[2] }}%</b></div><meter class="outcome-meter {{ row[0]|lower }}" min="0" max="100" value="{{ row[2] }}" aria-label="{{ row[0] }} percentage">{{ row[2] }}%</meter>{% endfor %}
+  <p class="subtle separated">SECOM encoding: −1 = Pass · +1 = Fail</p><a class="text-link" href="{{ url_for('runs',outcome='fail') }}">Explore failed runs</a></section>
+  <section class="card"><div class="section-heading"><div><h2>Production by month</h2><p>Run counts by outcome</p></div><div class="chart-legend"><span><i class="legend pass"></i>Pass</span><span><i class="legend fail"></i>Fail</span></div></div>
+  {% set max_month=namespace(value=1) %}{% for month,passed,failed in months %}{% if passed+failed>max_month.value %}{% set max_month.value=passed+failed %}{% endif %}{% endfor %}
+  <svg class="month-chart" viewBox="0 0 600 220" role="img" aria-label="Monthly pass and fail run counts">
+    {% for month,passed,failed in months %}{% set x=loop.index0*(560/months|length)+25 %}{% set width=350/months|length %}{% set pass_height=145*passed/max_month.value %}{% set fail_height=145*failed/max_month.value %}
+    <rect x="{{ x }}" y="{{ 165-pass_height }}" width="{{ width }}" height="{{ pass_height }}" fill="#087e78" rx="3"><title>{{ month }}: {{ passed }} passed</title></rect><rect x="{{ x }}" y="{{ 165-pass_height-fail_height }}" width="{{ width }}" height="{{ fail_height }}" fill="#ca5b53" rx="2"><title>{{ month }}: {{ failed }} failed</title></rect><text x="{{ x }}" y="190">{{ month[5:] }}/{{ month[2:4] }}</text><text x="{{ x }}" y="{{ 153-pass_height-fail_height }}">{{ passed+failed }}</text>{% endfor %}
+  </svg></section>
+</div>
+<div class="dashboard-grid bottom-grid">
+  <section class="card"><div class="section-heading"><div><h2>Start with a question</h2><p>Open a reviewed SQL analysis</p></div><span class="pill neutral">6 available</span></div><div class="quick-grid">{% for key,label in [('differences','Compare pass and fail'),('abnormal','Find abnormal failed runs'),('missing','Inspect missing values'),('compare','Compare selected variables')] %}<a class="quick-action" href="{{ url_for('analysis',kind=key) }}">{{ label }}<span>View analysis</span></a>{% endfor %}</div><div class="notice compact">Live LLM integration is pending official ASU configuration. SQL analysis screens use actual PostgreSQL results.</div></section>
+  <section class="card"><div class="section-heading"><div><h2>Highest missingness</h2><p>Variables needing careful interpretation</p></div></div>{% for row in missing.rows %}<div class="missing-row"><a href="{{ url_for('variable_detail',variable_id=row[0]) }}">{{ row[1] }}</a><meter min="0" max="100" value="{{ row[4] }}" aria-label="Missing readings for {{ row[1] }}">{{ row[4] }}%</meter><b>{{ row[4] }}%</b></div>{% endfor %}<a class="text-link" href="{{ url_for('analysis',kind='missing') }}">View missing-value analysis</a></section>
+</div>
+<section class="card"><div class="section-heading"><div><h2>Recent activity</h2><p>Requests and tool execution from the database</p></div><a class="text-link" href="{{ url_for('history') }}">View all history</a></div>{{ result_table(recent) }}</section>
+{% endblock %}
