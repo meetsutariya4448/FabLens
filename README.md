@@ -104,10 +104,10 @@ Restore only into a new database. Configure suitable local reader/logger roles b
 - `docs/`: illustrated manual, implementation report, screenshots, test evidence, SQL changes, and demonstration script.
 - `COURSE_ALIGNMENT.md`: course sources, corresponding files, and documented versus unspecified details.
 
-GitHub repository link: **pending publication**. No repository URL has been invented.
+GitHub repository: [meetsutariya4448/FabLens](https://github.com/meetsutariya4448/FabLens).
 
 Final YouTube demonstration link: **pending recording and upload**. The proposal video is not the final demonstration. The five-minute script describes current working features and explicitly identifies pending items.
 
 ## Completion requirements
 
-The six SQL analyses and exploration screens work against PostgreSQL. Before a complete final submission, provide official ASU API instructions and approve a similarity method, then implement and test those two remaining parts. Record the actual demonstration, add its YouTube link, and publish a repository if desired. Academic acknowledgments and disclosures must follow the applicable course policy; the original reports have not been altered.
+The six SQL analyses and exploration screens work against PostgreSQL. Before a complete final submission, provide official ASU API instructions and approve a similarity method, then implement and test those two remaining parts. Record the actual demonstration and add its YouTube link. The source is published in the GitHub repository linked above. Academic acknowledgments and disclosures must follow the applicable course policy; the original reports have not been altered.

@@ -4,6 +4,9 @@ Included: six working representative SQL analyses, six database tool functions, 
 
 Validation: 14 automated tests passed against PostgreSQL 15.19. All six analyses were exercised through the browser. The database dump restored successfully into a separate database. Original files match their review-time SHA-256 hashes.
 
-Pending: official ASU live LLM integration (configuration unavailable and deferred by instruction); run similarity (method unspecified and unapproved); actual screen recording, YouTube upload/link, and GitHub publication/link. No pending feature or link is represented as complete.
+Pending: official ASU live LLM integration (configuration unavailable and deferred by instruction); run similarity (method unspecified and unapproved); actual screen recording and YouTube upload/link. No pending feature or link is represented as complete.
 
 Keep database.ini private. It is excluded from Git and the distribution archive. Follow README.md for setup and execution.
+
+GitHub repository: https://github.com/meetsutariya4448/FabLens
+Published to main on December 1, 2026.

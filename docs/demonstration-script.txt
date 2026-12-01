@@ -45,4 +45,4 @@ Open AI Analyst and Run similarity.
 "The package includes the source, the original reports and SQL, a real PostgreSQL dump, tests and an illustrated user manual."
 
 After recording
-Upload the actual five-minute screen recording to YouTube through the authorized account. Replace the pending final demonstration link in README and the final report. Add the real GitHub repository link after publication. Do not reuse the proposal video's link as the final application demonstration.
+Upload the actual five-minute screen recording to YouTube through the authorized account. Replace the pending final demonstration link in README and the final report. GitHub repository: https://github.com/meetsutariya4448/FabLens. Do not reuse the proposal video's link as the final application demonstration.
