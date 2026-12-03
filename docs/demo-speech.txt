@@ -1,0 +1,35 @@
+Hi, we are Group 1, Flying Chappal. This is FabLens, an LLM-agent database application for semiconductor manufacturing quality. It uses the SECOM dataset: 1,567 production runs, 590 anonymous sensor variables and a pass/fail result for each run, stored in PostgreSQL.
+
+Anyone can run it with one command. python start.py installs the dependencies, starts a bundled PostgreSQL 16 server, builds the database from the CSV with our Phase 2 SQL scripts, and opens the app.
+
+The home page is a chat. The first time, FabLens asks you to connect Gemini, which is the LLM we use. You sign in to Google AI Studio, create a free key and paste it here. The key is checked with Google and stored only on this computer, never in the repository. If you cancel, the rest of the app still works; only the chat stays locked.
+
+These suggestions are the representative questions from our proposal. When I ask one, Gemini decides which tool to use, PostgreSQL runs read-only SQL, FabLens verifies the result, and Gemini explains it in plain English.
+
+Variable 59 shows the largest difference. Failed runs average about 8.5 versus 2.6 for passed runs.
+
+VERIFIED means the result passed our automatic checks. These are the tables it read. This is the agent trace: get_database_schema, then execute_sql, then verify_result, with how long each step took.
+
+Here is the actual result table and the exact SQL that PostgreSQL ran, plus the list of verification checks. Nothing is a black box.
+
+This one uses our compare_quality_groups tool: counts, missing values, averages and standard deviations by outcome.
+
+It remembers the conversation, so follow-up questions work. It picks variable 59 and explains why.
+
+Here Gemini writes its own SQL. It answers 51. We found that the Kaggle CSV swaps day and month for dates with a day of 12 or less, so the agent corrects the date, and we verified 51 against the original CSV.
+
+And it can't change anything. It refuses, and even if it tried, its database role is read-only.
+
+Every proposal request is also available here as a reviewed SQL analysis. Request 5 finds runs similar to run 825. Each reading is turned into a z-score for its variable, and the distance is the root-mean-square difference over the variables both runs measured. Lower means more similar. Run 856 is the closest, and none of the top ten failed.
+
+Abnormal runs lists failed runs with at least three readings more than three standard deviations from normal. There are 64 such runs.
+
+The Dataset page shows the database itself: 924,530 measurements, 4.54 percent missing, 104 failed runs, runs per week, and the seven tables from our Phase 2 schema with their relationships.
+
+Here are all runs. Opening one shows its 590 measurements, and Find similar runs runs request 5 for this run.
+
+Each variable has a pass-versus-fail histogram. Failed runs, in red, are shifted toward higher values.
+
+Every request is logged in the agent_query table, and every tool call in tool_invocation, the two application tables from our ER design. We store the question, the SQL Gemini generated, the model, each tool with its timing and success flag, the answer and the verification, as JSONB provenance. Failed attempts are kept too.
+
+To sum up: FabLens covers all seven proposal requests through a Gemini agent with our six tools on top of the Phase 2 PostgreSQL schema. Results are verified, access is read-only, and everything is logged. The code, database dump, user manual and report are in our GitHub repository. Thank you.

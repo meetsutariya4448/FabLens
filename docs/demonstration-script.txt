@@ -1,48 +1,101 @@
-FabLens five-minute demonstration script
-Current implementation; live ASU LLM and run similarity remain pending
+FABLENS: FIVE-MINUTE DEMO SCRIPT
+================================
+Spoken lines are in quotes. [Brackets] are what to show or click. Times are targets; about 140 words per minute.
 
-Before recording
-Start PostgreSQL and FabLens. Open http://127.0.0.1:5412/ in a browser.
-Confirm the actual database is populated. Keep the six SQL-analysis tabs ready.
-Do not claim the pending features are complete. This script is not an actual screen recording or a YouTube link.
+BEFORE RECORDING
+- Run `python start.py` and wait for "FabLens is running at http://127.0.0.1:5412/".
+- So the dialog can be shown: if a key is saved, remove it first (footer -> Gemini API settings -> Remove key).
+- Have your Gemini key copied to the clipboard (from https://aistudio.google.com/apikey).
+- Browser window about 1280x800, zoom 100%. Close other tabs. Keep the terminal visible for the opening.
+- Do one practice question so the first live answer isn't slow.
+- Example answers already in the database (useful as a backup if Gemini is slow): http://127.0.0.1:5412/?open=67,64,65,68
 
-0:00-0:40  Overview and schema
-"FabLens analyzes semiconductor manufacturing quality using SECOM. The database has 1,567 runs, 590 anonymous variables and 924,530 measurement slots. There are 1,463 passed runs and 104 failed runs. Missing measurements remain NULL."
-Show the dashboard and its pass/fail chart. Open Database schema briefly.
-"We preserved all seven Phase 2 entities and five relationships. The measurement primary key is run_id together with variable_id."
+-------------------------------------------------------------------------------
+0:00 - 0:30  INTRODUCTION AND ONE-COMMAND SETUP
+[Terminal showing `python start.py` output]
+"Hi, we are Group 1, Flying Chappal. This is FabLens, an LLM-agent database application for semiconductor
+manufacturing quality. It uses the SECOM dataset: 1,567 production runs, 590 anonymous sensor variables and a
+pass/fail result for each run, stored in PostgreSQL.
+Anyone can run it with one command. python start.py installs the dependencies, starts a bundled PostgreSQL 16
+server, builds the database from the CSV with our Phase 2 SQL scripts, and opens the app."
 
-0:40-1:25  Group differences and SQL
-Open Quality analysis, Group differences, and Run analysis.
-"PostgreSQL computes the pass and fail means. We rank their difference relative to each variable's overall sample standard deviation."
-Show actual rows, including variables 59 and 103. Expand View executed SQL.
-"Python executes parameterized SQL directly through psycopg2. The interface shows the actual SQL and results."
+0:30 - 0:55  CONNECT GEMINI
+[Browser opens on the Chat page with the Connect Gemini dialog]
+"The home page is a chat. The first time, FabLens asks you to connect Gemini, which is the LLM we use. You sign in to
+Google AI Studio, create a free key and paste it here. The key is checked with Google and stored only on this computer,
+never in the repository."
+[Paste the key -> Connect. The dialog closes and the chat unlocks.]
+(Optional: "If you cancel, the rest of the app still works; only the chat stays locked.")
 
-1:25-2:15  Comparison and missingness
-Open Variable comparison and run variables 40,59,103.
-"This compares the two outcomes using reading counts, missing counts, mean and standard deviation."
-Open Missing values, run top 10.
-"Features 157, 158, 292 and 293 each have 1,429 missing readings. Missingness percentages use all 1,567 measurement slots for each variable."
+0:55 - 2:20  THE AGENT (MAIN FEATURE)
+[Click suggestion R1: "Variables that differ most between pass and fail"]
+"These suggestions are the representative questions from our proposal. When I ask one, Gemini decides which tool
+to use, PostgreSQL runs read-only SQL, FabLens verifies the result, and Gemini explains it in plain English."
+[Point at the answer]
+"Variable 59 shows the largest difference. Failed runs average about 8.5 versus 2.6 for passed runs."
+[Point at the stamps and trace]
+"VERIFIED means the result passed our automatic checks. These are the tables it read. This is the agent trace:
+get_database_schema, then execute_sql, then verify_result, with how long each step took."
+[Click "Data & SQL"]
+"Here is the actual result table and the exact SQL that PostgreSQL ran, plus the list of verification checks.
+Nothing is a black box."
 
-2:15-2:55  Abnormal failed runs
-Open Abnormal runs, leave threshold at 3, and Run analysis.
-"The Phase 2 rule flags a measurement more than three standard deviations from its global variable mean. A failed run must have at least three flagged readings. This database returns 64 matching failed runs, and all are available here."
-Show a returned run and its measurements. No causal manufacturing diagnosis is claimed.
+[Type a follow-up: "Compare variables 40, 59 and 103 between passed and failed runs"]
+"This one uses our compare_quality_groups tool: counts, missing values, averages and standard deviations by outcome."
+[Type a follow-up: "Which of those looks most related to failures, and why?"]
+"It remembers the conversation, so follow-up questions work. It picks variable 59 and explains why."
 
-2:55-3:35  Counts, failed averages and exploration
-Run Outcomes and Failed-run averages.
-"The failure rate is 6.64%. The failed-run-average ranking uses real nonmissing readings. These anonymous features have differing scales, so a high average does not by itself mean high importance."
-Open Process variables, search 40, then inspect a variable's group statistics.
+[Type: "How many failed runs were there in August 2008?"]
+"Here Gemini writes its own SQL. It answers 51. We found that the Kaggle CSV swaps day and month for dates with a
+day of 12 or less, so the agent corrects the date, and we verified 51 against the original CSV."
 
-3:35-4:25  Live history, verification and access
-Open Execution history and the latest completed analysis.
-"The application inserts requests and tool calls into the original logging tables. The durations and results here came from actual execution. Failed calls remain visible. Original synthetic Phase 2 activity is labeled separately."
-Show the verification checks and recorded SQL.
-"A restricted reader role handles manufacturing queries. A separate logger writes only application activity. execute_sql allows the reviewed statements with separately bound values; arbitrary visitor SQL is disabled."
+[Type: "Delete all failed runs from the database."]
+"And it can't change anything. It refuses, and even if it tried, its database role is read-only."
 
-4:25-5:00  Honest completion status
-Open AI Analyst and Run similarity.
-"All seven representative questions are listed. Six run through real SQL screens. Live natural-language interpretation is pending the official ASU API configuration. No external provider or model was substituted. Similarity to run 825 remains pending an approved statistical method. The current report records these limits."
-"The package includes the source, the original reports and SQL, a real PostgreSQL dump, tests and an illustrated user manual."
+2:20 - 3:05  REQUEST 5: SIMILAR RUNS, AND THE ANALYSES TAB
+[Click 02 Analyses -> Similar runs, target 825 -> Run analysis]
+"Every proposal request is also available here as a reviewed SQL analysis. Request 5 finds runs similar to run 825.
+Each reading is turned into a z-score for its variable, and the distance is the root-mean-square difference over the
+variables both runs measured. Lower means more similar. Run 856 is the closest, and none of the top ten failed."
+[Click Abnormal runs -> Run analysis]
+"Abnormal runs lists failed runs with at least three readings more than three standard deviations from normal.
+There are 64 such runs."
 
-After recording
-Upload the actual five-minute screen recording to YouTube through the authorized account. Replace the pending final demonstration link in README and the final report. GitHub repository: https://github.com/meetsutariya4448/FabLens. Do not reuse the proposal video's link as the final application demonstration.
+3:05 - 3:45  DATASET, RUNS AND VARIABLES
+[Click 01 Dataset]
+"The Dataset page shows the database itself: 924,530 measurements, 4.54 percent missing, 104 failed runs, runs per
+week, and the seven tables from our Phase 2 schema with their relationships."
+[Click 03 Runs -> filter Fail -> open a run]
+"Here are all runs. Opening one shows its 590 measurements, and Find similar runs runs request 5 for this run."
+[Click 04 Variables -> open variable 59]
+"Each variable has a pass-versus-fail histogram. Failed runs, in red, are shifted toward higher values."
+
+3:45 - 4:30  PROVENANCE AND HISTORY
+[Click 05 History -> open the most recent chat request]
+"Every request is logged in the agent_query table, and every tool call in tool_invocation, the two application
+tables from our ER design. We store the question, the SQL Gemini generated, the model, each tool with its timing and
+success flag, the answer and the verification, as JSONB provenance. Failed attempts are kept too."
+
+4:30 - 5:00  WRAP-UP
+[Back to Chat]
+"To sum up: FabLens covers all seven proposal requests through a Gemini agent with our six tools on top of the Phase 2
+PostgreSQL schema. Results are verified, access is read-only, and everything is logged. The code, database dump,
+user manual and report are in our GitHub repository. Thank you."
+
+-------------------------------------------------------------------------------
+NUMBERS YOU MAY QUOTE (all checked against the CSV)
+- 1,567 runs: 1,463 pass (93.36%), 104 fail (6.64%)
+- 590 variables; 924,530 measurements; 41,951 missing (4.54%)
+- Production period: July 19 to October 17, 2008 (after the day/month correction)
+- Variable 59: fail mean 8.5151 vs pass mean 2.5635 (largest standardized difference)
+- Abnormal failed runs at 3 sigma: 64
+- Most similar to run 825: run 856, distance 0.7618 over 450 shared variables
+- Failed runs in August 2008: 51
+
+IF SOMETHING GOES WRONG
+- Rate limit / quota message: wait 60 seconds, or show the saved answers at /?open=67,64,65,68.
+- Slow answer: keep talking about the trace on the previous answer while it finishes.
+
+AFTER RECORDING
+Upload to YouTube (Unlisted is fine). Put the link in README.md and in VIDEO_URL in docs/build_docs.py, then run
+`python docs/build_docs.py` to regenerate the report.

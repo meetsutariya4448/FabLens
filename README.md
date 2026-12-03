@@ -1,11 +1,14 @@
 # FabLens
 
+- [YouTube demo](https://youtu.be/qOFZ_SMA4gs)
+- [FabLens User Manual (PDF)](docs/FabLens-User-Manual.pdf)
+- [FabLens Final Report (PDF)](docs/FabLens-Final-Report.pdf)
+
 **An LLM-agent database application for semiconductor manufacturing quality analysis.**
 Ask questions about the SECOM manufacturing dataset in plain English. A Google Gemini agent picks a tool, PostgreSQL runs read-only SQL, FabLens checks the result, and Gemini explains it. Every request and tool call is logged for provenance.
 
 CSE 412, Group 1 (Flying Chappal): Meet Sanjaybhai Sutariya, Satvik Reddy Ankireddypalle, Uday Kiranbhai Patel, Vatsal Rajeshbhai Kakadiya.
 
-- Demo video: **(YouTube link added after recording)**
 - Repository: https://github.com/meetsutariya4448/FabLens
 
 ---

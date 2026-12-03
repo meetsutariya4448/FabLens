@@ -1,0 +1,12 @@
+FabLens submission checklist (final phase)
+
+[x] Final application: Flask web app over the Phase 2 PostgreSQL database (python start.py)
+[x] LLM agent with the six Phase 1 tools (Google Gemini, user-supplied free key)
+[x] All seven representative requests, including request 5 (run similarity)
+[x] Source code on GitHub: https://github.com/meetsutariya4448/FabLens
+[x] Database dump: database/fablens_dump.sql (PostgreSQL 16.2; data identical to the Phase 2 load)
+[x] User manual with screenshots: docs/FabLens-User-Manual.pdf
+[x] Final report: docs/FabLens-Final-Report.pdf
+[x] Individual contributions section: all four team members contributed equally
+[x] Demo video on YouTube: https://youtu.be/qOFZ_SMA4gs (linked in the README and final report)
+[ ] Peer reviews in Canvas (due one week after the demo)
