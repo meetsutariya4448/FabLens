@@ -1,11 +1,56 @@
-{% extends 'base.html' %}{% from 'macros.html' import result_table,verification_panel %}
-{% block title %}{{ title }}{% endblock %}{% block content %}
-<div class="page-heading"><div><p class="eyebrow">QUALITY ANALYSIS</p><h1>{{ title }}</h1><p class="lead">{{ description }}</p></div><span class="pill {{ 'neutral' if pending else 'success' }}">{{ 'Pending method approval' if pending else 'SQL analysis' }}</span></div>
-<nav class="analysis-tabs" aria-label="Analyses">{% for key,item in analyses.items() %}<a class="{{ 'current' if key==kind }}" href="{{ url_for('analysis',kind=key) }}">{{ {'outcomes':'Outcomes','differences':'Group differences','abnormal':'Abnormal runs','missing':'Missing values','compare':'Variable comparison','similar':'Run similarity','failed_means':'Failed-run averages'}[key] }}{% if key=='similar' %}<span class="tab-note">Pending</span>{% endif %}</a>{% endfor %}</nav>
-{% if pending %}<section class="card empty"><span aria-hidden="true">◇</span><h2>Similarity analysis awaits a specified method</h2><p>The proposal’s example uses run 825. A scale-aware method and missing-value handling must be approved before this feature can return real matches.</p><a class="button secondary" href="{{ url_for('run_detail',run_id=825) }}">Explore run 825</a></section>
+{% extends 'base.html' %}
+{% from 'macros.html' import sheet_head, result_table, verification_panel, hbars %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+{{ sheet_head('02', 'Reviewed<br>SQL<br>analyses', 'Ref / FL-02 / ' ~ tab_labels[kind], title, description,
+              [('Requests', 'Proposal R1 – R7'), ('Access', 'Read-only role'), ('Checks', 'verify_result()')]) }}
+
+<nav class="tabs" aria-label="Analyses">
+  {% for key in analyses %}<a class="{{ 'current' if key == kind }}" href="{{ url_for('analysis', kind=key) }}">{{ tab_labels[key] }}</a>{% endfor %}
+</nav>
+
+<form class="form-strip form-row" method="post">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  {% if kind == 'compare' %}
+    <label>Variable IDs <input name="variables" value="{{ inputs.variables }}" maxlength="100" required><span class="hint">Comma-separated, 0–589, up to 20</span></label>
+  {% elif kind == 'abnormal' %}
+    <label>Standard-deviation threshold <input name="threshold" type="number" value="{{ inputs.threshold }}" min="0.01" step="any" required><span class="hint">Failed runs with ≥ 3 readings beyond this many σ</span></label>
+  {% elif kind == 'similar' %}
+    <label>Target run <input name="run_id" type="number" min="1" max="1567" value="{{ inputs.run_id }}" required><span class="hint">Run ID 1–1567</span></label>
+    <label>Matches <input name="count" type="number" min="1" max="50" value="{{ inputs.count }}" required><span class="hint">Most similar first</span></label>
+  {% elif kind != 'outcomes' %}
+    <label>Number of variables <input name="count" type="number" min="1" max="50" value="{{ inputs.count }}" required><span class="hint">1–50</span></label>
+  {% else %}
+    <p class="muted">Counts every labeled run by outcome.</p>
+  {% endif %}
+  <button class="button primary" type="submit" data-busy="Running…">Run analysis</button>
+</form>
+
+{% if run %}
+  {% set r = run.result %}
+  {% if kind in ['differences', 'similar', 'failed_means'] and r.rows %}
+    <section class="section">
+      <div class="section-head"><div><p class="label">Figure</p><h2>At a glance</h2>
+        <p>{{ {'differences': 'Standardized mean difference (fail − pass) / σ', 'similar': 'Distance to the target run (lower = more similar)', 'failed_means': 'Average value among failed runs'}[kind] }}</p></div>
+        {% if kind == 'similar' %}{% set fails = r.rows|selectattr(2, 'equalto', 'Fail')|list|length %}
+          <span class="stamp {{ 'fail' if fails else 'pass' }}">{{ fails }} of {{ r.rows|length }} matches failed</span>{% endif %}
+      </div>
+      {% set rows = [] %}
+      {% for row in r.rows[:15] %}
+        {% if kind == 'differences' %}{% set _ = rows.append(('feature_' ~ row[0], row[3], none)) %}
+        {% elif kind == 'similar' %}{% set _ = rows.append(('Run ' ~ row[0] ~ (' ✕' if row[2] == 'Fail' else ''), row[4], none)) %}
+        {% else %}{% set _ = rows.append((row[1], row[3], none)) %}{% endif %}
+      {% endfor %}
+      {{ hbars(rows) }}
+    </section>
+  {% endif %}
+  <section class="section">
+    <div class="section-head"><div><p class="label">Record · request <a href="{{ url_for('history_detail', query_id=run.query_id) }}">#{{ run.query_id }}</a></p><h2>Results</h2><p>{{ r.row_count }} rows</p></div></div>
+    {{ result_table(r) }}
+    <details class="sql"><summary>SQL run by PostgreSQL</summary><pre><code>{{ r.sql }}</code></pre></details>
+  </section>
+  {{ verification_panel(run.verification) }}
 {% else %}
-<section class="card"><form method="post" class="analysis-form"><input type="hidden" name="csrf" value="{{ csrf }}">
-{% if kind=='compare' %}<label>Variable IDs<input name="variables" value="{{ inputs.variables }}" maxlength="100" required><small>Comma-separated IDs from 0 to 589, up to 20 variables.</small></label>{% elif kind=='abnormal' %}<label>Standard deviation threshold<input name="threshold" type="number" value="{{ inputs.threshold }}" min="0.01" step="any" required><small>At least three abnormal readings per failed run.</small></label>{% elif kind!='outcomes' %}<label>Number of variables<input name="count" type="number" min="1" max="50" value="{{ inputs.count }}" required><small>Ranked from the actual measurement data.</small></label>{% else %}<div><strong>All manufacturing outcomes</strong><p class="subtle">Count passed and failed runs and their percentages.</p></div>{% endif %}
-<button class="button primary" type="submit" data-busy="Running analysis…">Run analysis</button></form></section>
-{% if run %}<section class="card"><div class="section-heading"><div><h2>Results</h2><p>{{ run.result.row_count }} rows returned{% if kind=='abnormal' %} · All matching failed runs{% endif %}</p></div><a class="text-link" href="{{ url_for('history_detail',query_id=run.query_id) }}">Execution #{{ run.query_id }}</a></div>{{ result_table(run.result) }}<details class="sql"><summary>View executed SQL</summary><pre><code>{{ run.result.sql }}</code></pre></details></section>{{ verification_panel(run.verification) }}{% else %}<section class="card empty"><span aria-hidden="true">▧</span><h2>Ready to analyze</h2><p>Review the parameters and run the analysis. Results, executed SQL and verification will appear here.</p></section>{% endif %}
-{% endif %}{% endblock %}
+  <section class="section empty"><h3>Ready</h3><p>Set the inputs and run the analysis. Results, SQL and verification appear here.</p></section>
+{% endif %}
+{% endblock %}

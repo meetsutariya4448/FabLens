@@ -1,0 +1,42 @@
+{% from 'macros.html' import logo, result_table, stamp %}
+{% set prov = m.provenance %}
+<article class="msg" id="q{{ m.query_id }}">
+  <div class="msg-q"><p>{{ m.question }}</p></div>
+  <div class="msg-a">
+    <div class="who">{{ logo() }}<span class="label">FabLens · {{ prov.model or 'gemini' }}</span></div>
+    {% if m.status == 'answered' %}
+      <div class="answer">{{ prov.answer|markdown }}</div>
+    {% else %}
+      <div class="answer error">{{ prov.error or 'This request did not finish.' }}</div>
+    {% endif %}
+    <div class="meta">
+      {% if prov.verified %}<span class="stamp pass solid">✓ Verified</span>{% elif m.status != 'answered' %}{{ stamp('failed') }}{% endif %}
+      {% for t in prov.tables or [] %}<span class="stamp">{{ t }}</span>{% endfor %}
+      <a class="hint" href="{{ url_for('history_detail', query_id=m.query_id) }}">Request #{{ m.query_id }} →</a>
+    </div>
+    {% if m.calls %}
+      <div class="trace">
+        {% for tool, ms, ok in m.calls %}{% if not loop.first %}<span class="arrow">→</span>{% endif %}<span class="step {{ '' if ok else 'bad' }}">{{ tool }}<small>{{ ms }}ms</small></span>{% endfor %}
+      </div>
+    {% endif %}
+    {% set data_steps = m.steps|selectattr('result')|list %}
+    {% set error_steps = m.steps|selectattr('error')|list %}
+    {% if data_steps or error_steps %}
+      <details class="data">
+        <summary>Data &amp; SQL ({{ data_steps|length }} result{{ '' if data_steps|length == 1 else 's' }})</summary>
+        {% for step in m.steps %}
+          <div class="tool-result">
+            <h4>{{ step.tool }}{% for k, v in step.arguments.items() if k != 'query' %} · {{ k }}={{ v }}{% endfor %}</h4>
+            {% if step.error %}
+              <p class="answer error small">Tool error, reported back to the agent: {{ step.error }}</p>
+            {% else %}
+              {{ result_table(step.result, limit=12) }}
+              {% if step.sql %}<details class="sql"><summary>SQL run by PostgreSQL</summary><pre><code>{{ step.sql }}</code></pre></details>{% endif %}
+              <div class="checks">{% for c in step.verification.checks %}<span class="{{ 'ok' if c.passed else 'bad' }}">{{ '[✓]' if c.passed else '[✕]' }} {{ c.label }}</span>{% endfor %}</div>
+            {% endif %}
+          </div>
+        {% endfor %}
+      </details>
+    {% endif %}
+  </div>
+</article>

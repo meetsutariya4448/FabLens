@@ -1,5 +1,6 @@
 """The six FabLens tools operate on real PostgreSQL data."""
 import math
+import re
 
 import database
 import queries
@@ -62,15 +63,52 @@ def search_process_variables(keywords):
     """, ("%" + text + "%", text))
 
 
-def execute_sql(query, parameters=()):
-    """Execute only reviewed analytical templates with separately bound values.
+FORBIDDEN = re.compile(
+    r"\b(insert|update|delete|merge|drop|alter|create|grant|revoke|truncate|copy|vacuum|"
+    r"analyze|cluster|reindex|call|do|set|reset|lock|into|listen|notify|prepare|execute|"
+    r"refresh|comment|security|pg_sleep\w*|pg_read\w*|pg_write\w*|pg_terminate\w*|"
+    r"pg_cancel\w*|lo_\w+|dblink\w*|current_setting|set_config)\b", re.IGNORECASE)
 
-    Free-form generated SQL stays unavailable until its integration is specified.
-    Exact membership excludes modifying CTEs, extra statements and unsafe functions.
+
+def validate_select(query):
+    """Accept one read-only SELECT/WITH statement written by the agent.
+
+    This is a first filter only. The real guarantee is the database itself: the reader
+    role can only SELECT the five manufacturing tables, every transaction is READ ONLY,
+    statements time out after 20 seconds and at most 500 rows are returned.
+    """
+    if not isinstance(query, str):
+        raise ValueError("SQL must be text.")
+    text = query.strip().rstrip(";").strip()
+    if not text or len(text) > 8000:
+        raise ValueError("SQL must be between 1 and 8,000 characters.")
+    if ";" in text:
+        raise ValueError("Only a single SQL statement is allowed.")
+    if "--" in text or "/*" in text:
+        raise ValueError("SQL comments are not allowed.")
+    if not re.match(r"(?is)^\s*(select|with)\b", text):
+        raise ValueError("Only read-only SELECT (or WITH ... SELECT) queries are allowed.")
+    blocked = FORBIDDEN.search(text)
+    if blocked:
+        raise ValueError(f"'{blocked.group(0)}' is not allowed in a read-only query.")
+    return text
+
+
+def execute_sql(query, parameters=()):
+    """Run a reviewed analysis template, or one validated read-only SELECT from the agent.
+
+    Templates get their values validated and bound separately. Agent SQL takes no
+    parameters and always runs through the restricted, read-only reader role.
     """
     allowed = {item[1].strip(): item[1] for item in queries.ANALYSES.values() if item[1]}
-    if not isinstance(query, str) or query.strip() not in allowed:
-        raise ValueError("Only the reviewed FabLens analytical statements are enabled. Free-form SQL is unavailable.")
+    if not isinstance(query, str):
+        raise ValueError("SQL must be text.")
+    if query.strip() not in allowed:
+        if parameters:
+            raise ValueError("Agent SQL must inline its literal values.")
+        result = database.read(validate_select(query))
+        result["source"] = "agent_sql"
+        return result
     query = allowed[query.strip()]
     if query == queries.OUTCOMES:
         if parameters:
@@ -90,7 +128,20 @@ def execute_sql(query, parameters=()):
         if not math.isfinite(threshold) or threshold <= 0:
             raise ValueError("Threshold must be a finite positive number.")
         parameters = (threshold,)
-    return database.read(query, parameters)
+    elif query == queries.SIMILAR:
+        if len(parameters) != 2:
+            raise ValueError("A run ID and a result count are required.")
+        run = integer(parameters[0], 1, 2147483647, "Run ID")
+        if not database.read("SELECT 1 FROM manufacturing_run WHERE run_id=%s", (run,))["rows"]:
+            raise ValueError(f"Run {run} does not exist.")
+        parameters = (run, run, integer(parameters[1], 1, 50, "Result count"))
+    result = database.read(query, parameters)
+    result["source"] = "template"
+    return result
+
+
+def find_similar_runs(run_id, count=10):
+    return execute_sql(queries.SIMILAR, (run_id, count))
 
 
 def compare_quality_groups(variable_ids):
@@ -117,11 +168,18 @@ def verify_result(result, context=None):
         selected = set(variable_ids(context["variable_ids"]))
         checks.append(("Only requested variables are returned", all(row[0] in selected for row in rows)))
         checks.append(("Both quality groups are represented", len(rows) == 2 * len(selected)))
+    if context.get("analysis") == "similar":
+        target = int(context.get("run_id", 0))
+        checks.append(("Target run is not listed as its own match", all(row[0] != target for row in rows)))
+        distances = [row[4] for row in rows]
+        checks.append(("Matches are ordered from most to least similar", distances == sorted(distances)))
     if context.get("analysis") == "abnormal":
         checks.append(("Each returned run has at least three abnormal readings", all(row[2] >= 3 for row in rows)))
         ids = [row[0] for row in rows]
         failures = database.read("SELECT COUNT(*) FROM quality_result WHERE run_id=ANY(%s) AND NOT is_pass", (ids,))["rows"][0][0]
         checks.append(("Returned runs have failed quality labels", failures == len(ids)))
+    if context.get("require_rows"):
+        checks.append(("Result is not empty", bool(rows)))
     return {"passed": all(passed for _, passed in checks),
             "checks": [{"label": label, "passed": passed} for label, passed in checks],
             "empty": not rows, "truncated": result.get("truncated", False),

@@ -103,13 +103,47 @@ class FabLensTests(unittest.TestCase):
         result = tools.execute_sql(queries.FAILED_MEANS, (10,))
         self.assertEqual([r[0] for r in result["rows"]], [r[0] for r in expected[:10]])
 
-    def test_arbitrary_sql_is_rejected(self):
-        for query in ["SELECT 1", "SELECT pg_sleep(10)", "SELECT * FROM agent_query",
-                      "SELECT * INTO copied FROM quality_result", "SELECT * FROM quality_result FOR UPDATE",
+    def test_agent_sql_guard_blocks_unsafe_statements(self):
+        for query in ["SELECT pg_sleep(10)", "SELECT * INTO copied FROM quality_result",
+                      "SELECT * FROM quality_result FOR UPDATE",
                       "WITH changed AS (DELETE FROM quality_result RETURNING *) SELECT * FROM changed",
-                      queries.OUTCOMES + "; DELETE FROM quality_result", "/* SELECT */ DROP TABLE quality_result"]:
+                      queries.OUTCOMES + "; DELETE FROM quality_result", "/* SELECT */ DROP TABLE quality_result",
+                      "DELETE FROM quality_result", "SELECT set_config('x', 'y', false)", ""]:
             with self.subTest(query=query), self.assertRaises(ValueError):
                 tools.execute_sql(query)
+        # The database role is the real boundary: log tables are invisible to agent SQL.
+        with self.assertRaises(psycopg2.Error):
+            tools.execute_sql("SELECT * FROM agent_query")
+        self.assertEqual(tools.execute_sql("SELECT COUNT(*) FROM quality_result WHERE NOT is_pass")["rows"], [[104]])
+
+    def test_similar_runs_match_source_csv(self):
+        stats = {}
+        for i in range(590):
+            values = [float(r[str(i)]) for r in self.csv_rows if r[str(i)].strip()]
+            if len(values) > 1 and statistics.stdev(values) > 0:
+                stats[i] = (statistics.mean(values), statistics.stdev(values))
+
+        def z(row):
+            return {i: max(-5, min(5, (float(row[str(i)]) - mu) / sd))
+                    for i, (mu, sd) in stats.items() if row[str(i)].strip()}
+        target = z(self.csv_rows[824])
+        expected = []
+        for run_id, row in enumerate(self.csv_rows, 1):
+            if run_id == 825:
+                continue
+            other = z(row)
+            shared = [i for i in target if i in other]
+            if len(shared) >= 0.5 * len(target):
+                expected.append((sum((other[i] - target[i]) ** 2 for i in shared) / len(shared)) ** 0.5)
+                expected[-1] = (expected[-1], run_id)
+        expected.sort()
+        result = tools.find_similar_runs(825, 10)
+        self.assertEqual([r[0] for r in result["rows"]], [run for _, run in expected[:10]])
+        for row, (distance, _) in zip(result["rows"], expected):
+            self.assertAlmostEqual(row[4], distance, places=3)
+        self.assertTrue(tools.verify_result(result, {"analysis": "similar", "run_id": 825})["passed"])
+        with self.assertRaises(ValueError):
+            tools.find_similar_runs(999999)
 
     def test_parameter_validation_and_injection(self):
         for ids in ["-1", "590", "40); DELETE FROM process_variable; --", "", "1.5"]:
@@ -161,16 +195,88 @@ class FabLensTests(unittest.TestCase):
         result = {"columns": ["a", "b"], "rows": [[1]], "row_count": 1}
         self.assertFalse(tools.verify_result(result)["passed"])
 
-    def test_pending_features_are_explicit(self):
-        with self.assertRaisesRegex(RuntimeError, "official ASU"):
-            agent.answer_question("How many runs passed?")
-        with self.assertRaisesRegex(ValueError, "pending"):
-            agent.run_analysis("similar")
+    def test_agent_loop_with_simulated_gemini(self):
+        from google.genai import types
+
+        class Models:
+            def __init__(self):
+                self.turn = 0
+                self.seen = []
+
+            def generate_content(self, model, contents, config):
+                self.turn += 1
+                self.seen.append(contents[-1])
+                if self.turn == 1:
+                    call = types.FunctionCall(name="execute_sql", args={
+                        "query": "SELECT CASE WHEN is_pass THEN 'Pass' ELSE 'Fail' END AS outcome, "
+                                 "COUNT(*) AS runs FROM quality_result GROUP BY is_pass ORDER BY runs DESC"})
+                elif self.turn == 2:
+                    call = types.FunctionCall(name="compare_quality_groups", args={"variable_ids": [40, 59]})
+                else:
+                    return types.GenerateContentResponse(candidates=[types.Candidate(content=types.Content(
+                        role="model", parts=[types.Part.from_text(text="**1,463** runs passed and 104 failed.")]))])
+                return types.GenerateContentResponse(candidates=[types.Candidate(content=types.Content(
+                    role="model", parts=[types.Part(function_call=call)]))])
+
+        class Client:
+            models = Models()
+
+        client = Client()
+        query_id = agent.answer_question("How many runs passed and failed?", client=client)
+        saved = database.read("SELECT status, generated_sql, provenance FROM agent_query WHERE query_id=%s",
+                              (query_id,), section="logger")["rows"][0]
+        self.assertEqual(saved[0], "answered")
+        self.assertIn("quality_result", saved[1])
+        self.assertEqual(saved[2]["mode"], "llm_agent")
+        self.assertTrue(saved[2]["verified"])
+        self.assertEqual(saved[2]["steps"][0]["result"]["rows"], [["Pass", 1463], ["Fail", 104]])
+        reply = client.models.seen[1].parts[0].function_response.response
+        self.assertEqual(reply["rows"], [["Pass", 1463], ["Fail", 104]])
+        tools_used = [r[0] for r in database.read(
+            "SELECT tool_name FROM tool_invocation WHERE query_id=%s ORDER BY invocation_id",
+            (query_id,), section="logger")["rows"]]
+        self.assertEqual(tools_used, ["get_database_schema", "execute_sql", "verify_result",
+                                      "compare_quality_groups", "verify_result"])
+        with app.test_client() as web:
+            page = web.get(f"/?open={query_id}", follow_redirects=True)
+            self.assertIn(b"<strong>1,463</strong> runs passed", page.data)
+
+    def test_agent_errors_are_reported_and_logged(self):
+        class Broken:
+            class models:
+                @staticmethod
+                def generate_content(**kwargs):
+                    error = RuntimeError("API key not valid")
+                    error.code = 400
+                    raise error
+        with self.assertRaisesRegex(agent.AgentError, "API key"):
+            agent.answer_question("How many runs passed?", client=Broken())
+        last = database.read("SELECT status FROM agent_query ORDER BY query_id DESC LIMIT 1", section="logger")
+        self.assertEqual(last["rows"][0][0], "failed")
+        with self.assertRaises(ValueError):
+            agent.answer_question("   ")
+
+    def test_chat_api_requires_csrf_and_reports_bad_keys(self):
+        with app.test_client() as web:
+            web.get("/")
+            self.assertEqual(web.post("/api/ask", json={"question": "x"}).status_code, 400)
+            with web.session_transaction() as saved:
+                token = saved["csrf"]
+            reply = web.post("/api/connect", json={"api_key": "short"}, headers={"X-CSRF-Token": token}).get_json()
+            self.assertFalse(reply["ok"])
+            reply = web.post("/api/ask", json={"question": "   "}, headers={"X-CSRF-Token": token}).get_json()
+            self.assertIn("error", reply)
+
+    def test_markdown_rendering_escapes_html(self):
+        from app import markdown_lite
+        html = str(markdown_lite("**Bold** <script>x</script>\n\n- one\n- `two`"))
+        self.assertIn("<strong>Bold</strong> &lt;script&gt;", html)
+        self.assertIn("<ul><li>one</li><li><code>two</code></li></ul>", html)
 
     def test_routes_forms_and_security_headers(self):
         with app.test_client() as client:
             for route in ["/", "/runs?outcome=fail", "/runs/825?page=12", "/variables?page=24",
-                          "/variables?q=40", "/variables/40", "/analyst", "/history", "/schema", "/analysis/similar"]:
+                          "/variables?q=40", "/variables/40", "/", "/dataset", "/settings", "/history", "/analysis/similar"]:
                 with self.subTest(route=route):
                     response = client.get(route)
                     self.assertEqual(response.status_code, 200)
@@ -184,7 +290,7 @@ class FabLensTests(unittest.TestCase):
                 token = saved["csrf"]
             response = client.post("/analysis/compare", data={"csrf": token,"variables":"40,59,103"}, follow_redirects=True)
             self.assertEqual(response.status_code, 200)
-            self.assertIn(b"Checks passed", response.data)
+            self.assertIn(b"All checks passed", response.data)
 
 
 if __name__ == "__main__":

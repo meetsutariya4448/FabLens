@@ -1,9 +1,21 @@
-{% extends 'base.html' %}{% from 'macros.html' import result_table,verification_panel %}{% block title %}Execution {{ query_id }}{% endblock %}{% block content %}
-<a class="text-link" href="{{ url_for('history') }}">All execution history</a><div class="page-heading"><div><p class="eyebrow">EXECUTION #{{ query_id }}</p><h1>{{ saved[0] }}</h1><p class="lead">{{ saved[2] }} · {{ saved[4].get('mode','Phase 2 synthetic seed') if saved[4] else 'Phase 2 synthetic seed' }}</p></div><span class="pill {{ 'success' if saved[1]=='answered' else 'danger' if saved[1]=='failed' else 'neutral' }}">{{ saved[1] }}</span></div>
-{% if not saved[4] or not saved[4].get('mode') %}<div class="notice warning">This is preserved synthetic activity from Phase 2. Its status and timing are illustrative, not live execution evidence.</div>{% endif %}
-{% if saved[4] and saved[4].get('error') %}<div class="notice warning">{{ saved[4]['error'] }}</div>{% endif %}
-<section class="card"><div class="section-heading"><div><h2>Tool calls</h2><p>Recorded in invocation order. Durations are milliseconds.</p></div></div>{{ result_table(calls,'No tools were invoked for this request.') }}</section>
-{% if saved[3] %}<section class="card"><h2>SQL recorded for this request</h2><pre><code>{{ saved[3] }}</code></pre></section>{% endif %}
-{% if saved[4] and saved[4].get('result') %}<section class="card"><h2>Saved result</h2>{{ result_table(saved[4]['result']) }}</section>{% endif %}
-{% if saved[4] and saved[4].get('verification') %}{{ verification_panel(saved[4]['verification']) }}{% endif %}
-<details class="card"><summary>View query provenance</summary><pre><code>{{ saved[4]|tojson(indent=2) }}</code></pre></details>{% endblock %}
+{% extends 'base.html' %}
+{% from 'macros.html' import sheet_head, result_table, verification_panel, stamp %}
+{% block title %}Request #{{ query_id }}{% endblock %}
+{% block content %}
+{% set prov = saved[4] or {} %}
+{% call sheet_head('05', '<a href="' ~ url_for('history') ~ '">← All history</a>', 'Ref / FL-05 / Request #' ~ query_id ~ ' · ' ~ (prov.get('mode') or 'phase2_seed'),
+                   saved[0]|truncate(70), saved[2] ~ (' · ' ~ prov.get('model') if prov.get('model') else ''), [('Status', saved[1])]) %}
+  {% if prov.get('mode') == 'llm_agent' %}<a class="button" href="{{ url_for('chat', open=query_id) }}">Open in chat</a>{% endif %}
+{% endcall %}
+{% if not prov.get('mode') %}<div class="notice">Synthetic seed row from Phase 2 (02_load_data.sql). It shows the logging format; it is not a live session.</div>{% endif %}
+{% if prov.get('error') %}<div class="notice warning">{{ prov.get('error') }}</div>{% endif %}
+{% if prov.get('answer') %}<section class="section"><div class="section-head"><div><p class="label">Gemini</p><h2>Answer</h2></div></div><div class="answer">{{ prov.get('answer')|markdown }}</div></section>{% endif %}
+<section class="section">
+  <div class="section-head"><div><p class="label">tool_invocation</p><h2>Tool calls</h2></div></div>
+  {{ result_table(calls, 'No tools were invoked.') }}
+</section>
+{% if saved[3] %}<section class="section"><div class="section-head"><div><p class="label">agent_query.generated_sql</p><h2>SQL</h2></div></div><pre><code>{{ saved[3] }}</code></pre></section>{% endif %}
+{% if prov.get('result') %}<section class="section"><div class="section-head"><div><h2>Saved result</h2></div></div>{{ result_table(prov.get('result')) }}</section>{% endif %}
+{% if prov.get('verification') %}{{ verification_panel(prov.get('verification')) }}{% endif %}
+<section class="section"><details><summary>Raw provenance (JSONB)</summary><pre><code>{{ prov|tojson(indent=2) }}</code></pre></details></section>
+{% endblock %}

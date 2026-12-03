@@ -18,7 +18,16 @@ def load_config(section="reader"):
     parser.read(os.environ.get("FABLENS_CONFIG", str(BASE / "database.ini")))
     if not parser.has_section(section):
         raise RuntimeError("Database configuration is missing. Run setup_database.py or configure database.ini.")
-    return dict(parser.items(section))
+    config = dict(parser.items(section))
+    # The one-command launcher runs a private PostgreSQL server whose port can change
+    # between starts, so it passes the live host/port through the environment.
+    for key in ("host", "port"):
+        if os.environ.get("FABLENS_DB_" + key.upper()):
+            config[key] = os.environ["FABLENS_DB_" + key.upper()]
+    port_file = BASE / ".fablens-db.port"
+    if not os.environ.get("FABLENS_DB_PORT") and port_file.exists():
+        config["port"] = port_file.read_text().strip()  # live port of the start.py server
+    return config
 
 
 def connect(section="reader"):

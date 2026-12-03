@@ -5,3 +5,8 @@ database.ini
 .env
 .DS_Store
 docs/test-results.json
+# local runtime files
+.fablens-db/
+.fablens-db.log
+.fablens-db.port
+database.ini.old

@@ -1,5 +1,19 @@
-{% extends 'base.html' %}{% from 'macros.html' import result_table %}{% block title %}Manufacturing runs{% endblock %}{% block content %}
-<div class="page-heading"><div><p class="eyebrow">RUN EXPLORATION</p><h1>Manufacturing runs</h1><p class="lead">Inspect timestamps, outcomes and the original measurement patterns.</p></div><span class="pill neutral">{{ total|number }} matching runs</span></div>
-<section class="card"><form class="filter-form" method="get"><label>Quality outcome<select name="outcome">{% for value,label in [('all','All outcomes'),('pass','Pass'),('fail','Fail')] %}<option value="{{ value }}" {{ 'selected' if outcome==value }}>{{ label }}</option>{% endfor %}</select></label><label>From<input type="date" name="start" value="{{ start }}"></label><label>Through<input type="date" name="end" value="{{ end }}"></label><button class="button primary" type="submit">Apply filters</button><a class="button secondary" href="{{ url_for('runs') }}">Reset</a></form></section>
-<section class="card">{{ result_table(result) }}<div class="pagination"><span>Page {{ page }} · 25 runs per page</span><div>{% if page>1 %}<a class="button secondary" href="{{ url_for('runs',page=page-1,outcome=outcome,start=start,end=end) }}">Previous</a>{% endif %}{% if page*25<total %}<a class="button secondary" href="{{ url_for('runs',page=page+1,outcome=outcome,start=start,end=end) }}">Next</a>{% endif %}</div></div></section>
+{% extends 'base.html' %}
+{% from 'macros.html' import sheet_head, result_table, pager %}
+{% block title %}Manufacturing runs{% endblock %}
+{% block content %}
+{{ sheet_head('03', 'Run<br>register', 'Ref / FL-03 / ManufacturingRun · QualityResult', 'Manufacturing runs',
+              'Filter runs by outcome and date, then open a run to see all 590 measurements or find similar runs.',
+              [('Matching', total|number ~ ' runs'), ('Filter', outcome|upper)]) }}
+<form class="form-strip form-row" method="get">
+  <label>Outcome<select name="outcome">{% for v, l in [('all', 'All'), ('pass', 'Pass'), ('fail', 'Fail')] %}<option value="{{ v }}" {{ 'selected' if outcome == v }}>{{ l }}</option>{% endfor %}</select></label>
+  <label>From<input type="date" name="start" value="{{ start }}" min="2008-01-01" max="2008-12-31"></label>
+  <label>Through<input type="date" name="end" value="{{ end }}" min="2008-01-01" max="2008-12-31"></label>
+  <button class="button primary" type="submit">Filter</button>
+  <a class="button ghost" href="{{ url_for('runs') }}">Reset</a>
+</form>
+<section class="section">
+  {{ result_table(result) }}
+  {{ pager(page, 25, total, 'runs', outcome=outcome, start=start, end=end) }}
+</section>
 {% endblock %}

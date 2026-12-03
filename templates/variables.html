@@ -1,4 +1,17 @@
-{% extends 'base.html' %}{% from 'macros.html' import result_table %}{% block title %}Process variables{% endblock %}{% block content %}
-<div class="page-heading"><div><p class="eyebrow">MEASUREMENT EXPLORATION</p><h1>Process variables</h1><p class="lead">Explore the 590 anonymous features, their available readings and missing data.</p></div><a class="button secondary" href="{{ url_for('analysis',kind='compare') }}">Compare quality groups</a></div>
-<section class="card"><form method="get" class="filter-form"><label class="grow">Search by variable ID or name<input name="q" value="{{ term }}" maxlength="100" placeholder="40 or feature_40"></label><button class="button primary" type="submit">Search variables</button>{% if term %}<a class="button secondary" href="{{ url_for('variables') }}">Clear search</a>{% endif %}</form>{% if term %}<p class="subtle">Search returns at most 50 matching variables. Names describe IDs, not sensor meanings.</p>{% endif %}</section>
-<section class="card">{{ result_table(result) }}<div class="pagination"><span>Page {{ page }} · {{ total }} matching variables</span><div>{% if page>1 %}<a class="button secondary" href="{{ url_for('variables',page=page-1,q=term) }}">Previous</a>{% endif %}{% if page*25<total %}<a class="button secondary" href="{{ url_for('variables',page=page+1,q=term) }}">Next</a>{% endif %}</div></div></section>{% endblock %}
+{% extends 'base.html' %}
+{% from 'macros.html' import sheet_head, result_table, pager %}
+{% block title %}Process variables{% endblock %}
+{% block content %}
+{{ sheet_head('04', 'Variable<br>catalog', 'Ref / FL-04 / ProcessVariable · ProcessMeasurement', 'Process variables',
+              'Summary statistics for each of the 590 sensor features. Search by ID or name, then open one to compare pass and fail distributions.',
+              [('Listed', total|number ~ ' variables'), ('Search', term or '—')]) }}
+<form class="form-strip form-row" method="get">
+  <label>Search<input name="q" value="{{ term }}" maxlength="100" placeholder="e.g. 59 or feature_10"></label>
+  <button class="button primary" type="submit">Search</button>
+  {% if term %}<a class="button ghost" href="{{ url_for('variables') }}">Clear</a>{% endif %}
+</form>
+<section class="section">
+  {{ result_table(result, 'No variable matches this search.') }}
+  {% if term %}{{ pager(page, 25, total, 'variables', q=term) }}{% else %}{{ pager(page, 25, total, 'variables') }}{% endif %}
+</section>
+{% endblock %}

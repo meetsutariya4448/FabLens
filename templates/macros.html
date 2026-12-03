@@ -1,13 +1,82 @@
-{% macro result_table(result,empty='No records match these conditions.') %}
-{% if result.rows %}
-<div class="table-scroll"><table><thead><tr>{% for column in result.columns %}<th scope="col">{{ column|replace('_',' ')|capitalize }}</th>{% endfor %}</tr></thead><tbody>
-{% for row in result.rows %}<tr>{% for cell in row %}<td>{% set column=result.columns[loop.index0] %}{% if column=='run_id' %}<a class="record-link" href="{{ url_for('run_detail',run_id=cell) }}">Run {{ cell }}</a>{% elif column=='variable_id' %}<a class="record-link" href="{{ url_for('variable_detail',variable_id=cell) }}">{{ cell }}</a>{% elif column=='query_id' %}<a class="record-link" href="{{ url_for('history_detail',query_id=cell) }}">#{{ cell }}</a>{% elif cell in ['Pass','Fail','answered','pending','failed'] %}<span class="pill {{ 'success' if cell in ['Pass','answered'] else 'danger' if cell in ['Fail','failed'] else 'neutral' }}">{{ cell }}</span>{% elif cell is none %}<span class="missing">Missing</span>{% elif cell is mapping %}<code>{{ cell|tojson }}</code>{% else %}{{ cell|number }}{% endif %}</td>{% endfor %}</tr>{% endfor %}
-</tbody></table></div>
-{% if result.truncated %}<p class="notice warning">Showing the first {{ result.limit }} rows. The result is truncated.</p>{% endif %}
-{% else %}<div class="empty"><span aria-hidden="true">◇</span><h3>No matching records</h3><p>{{ empty }}</p></div>{% endif %}
+{% macro logo() -%}
+<svg viewBox="0 0 100 100" aria-hidden="true" fill="currentColor">
+  <rect x="30" y="30" width="40" height="40"/>
+  <rect x="36" y="12" width="6" height="18"/><rect x="47" y="12" width="6" height="18"/><rect x="58" y="12" width="6" height="18"/>
+  <rect x="36" y="70" width="6" height="18"/><rect x="47" y="70" width="6" height="18"/><rect x="58" y="70" width="6" height="18"/>
+  <rect x="12" y="36" width="18" height="6"/><rect x="12" y="47" width="18" height="6"/><rect x="12" y="58" width="18" height="6"/>
+  <rect x="70" y="36" width="18" height="6"/><rect x="70" y="47" width="18" height="6"/><rect x="70" y="58" width="18" height="6"/>
+  <g fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="square"><path d="M14 28V14H28"/><path d="M72 14H86V28"/><path d="M86 72V86H72"/><path d="M28 86H14V72"/></g>
+  <circle class="lens" cx="50" cy="50" r="10" fill="none" stroke-width="3.5"/><circle class="lens-dot" cx="50" cy="50" r="3"/>
+</svg>
+{%- endmacro %}
+
+{# Reference-sheet page header: section number | title | meta column #}
+{% macro sheet_head(number, side, crumb, title, lead='', meta=[]) %}
+<header class="sheet-head">
+  <div class="sh-num"><span class="big">{{ number }}</span><span class="label">{{ side|safe }}</span></div>
+  <div class="sh-main"><p class="label crumb">{{ crumb }}</p><h1>{{ title }}</h1>{% if lead %}<p class="lead">{{ lead }}</p>{% endif %}</div>
+  <aside class="sh-meta">{% for k, v in meta %}<dl><dt>{{ k }}</dt><dd>{{ v }}</dd></dl>{% endfor %}{{ caller() if caller }}</aside>
+</header>
+{% endmacro %}
+
+{% macro stamp(value) -%}
+<span class="stamp {{ 'pass' if value in ['Pass', 'answered'] else 'fail' if value in ['Fail', 'failed'] }}">{{ value }}</span>
+{%- endmacro %}
+
+{% macro cell_value(column, cell) -%}
+  {%- if cell is none -%}<td class="missing">missing</td>
+  {%- elif column == 'run_id' -%}<td><a href="{{ url_for('run_detail', run_id=cell) }}">Run {{ cell }}</a></td>
+  {%- elif column == 'variable_id' -%}<td><a href="{{ url_for('variable_detail', variable_id=cell) }}">{{ cell }}</a></td>
+  {%- elif column == 'query_id' -%}<td><a href="{{ url_for('history_detail', query_id=cell) }}">#{{ cell }}</a></td>
+  {%- elif cell in ['Pass', 'Fail', 'answered', 'pending', 'failed'] -%}<td>{{ stamp(cell) }}</td>
+  {%- elif cell is sameas true or cell is sameas false -%}<td>{{ 'Yes' if cell else 'No' }}</td>
+  {%- elif cell is mapping -%}<td><code>{{ cell|tojson }}</code></td>
+  {%- else -%}<td>{{ cell|number }}</td>
+  {%- endif -%}
+{%- endmacro %}
+
+{% macro result_table(result, empty='No records match these conditions.', limit=none) %}
+  {% if result and result.rows %}
+    {% set rows = result.rows[:limit] if limit else result.rows %}
+    <div class="table-scroll"><table>
+      <thead><tr>{% for column in result.columns %}<th scope="col">{{ column|replace('_', ' ') }}</th>{% endfor %}</tr></thead>
+      <tbody>{% for row in rows %}<tr>{% for cell in row %}{{ cell_value(result.columns[loop.index0], cell) }}{% endfor %}</tr>{% endfor %}</tbody>
+    </table></div>
+    {% if limit and result.rows|length > limit %}<p class="hint">Showing {{ limit }} of {{ result.row_count }} rows.</p>
+    {% elif result.truncated %}<p class="hint">Showing the first {{ result.limit }} rows.</p>{% endif %}
+  {% else %}
+    <div class="empty"><h3>No rows</h3><p>{{ empty }}</p></div>
+  {% endif %}
 {% endmacro %}
 
 {% macro verification_panel(verification) %}
-<div class="verification"><div class="section-heading"><h3>Result verification</h3><span class="pill {{ 'success' if verification.passed else 'danger' }}">{{ 'Checks passed' if verification.passed else 'Check failed' }}</span></div>
-{% for check in verification.checks %}<p><span class="check">{{ '✓' if check.passed else '×' }}</span>{{ check.label }}</p>{% endfor %}<p class="subtle">{{ verification.note }}</p></div>
+  <section class="section">
+    <div class="section-head"><div><p class="label">verify_result()</p><h2>Result verification</h2></div>
+      <span class="stamp {{ 'pass solid' if verification.passed else 'fail' }}">{{ 'All checks passed' if verification.passed else 'A check failed' }}</span></div>
+    <div class="checks">{% for check in verification.checks %}<span class="{{ 'ok' if check.passed else 'bad' }}">{{ '[✓]' if check.passed else '[✕]' }} {{ check.label }}</span>{% endfor %}</div>
+  </section>
+{% endmacro %}
+
+{% macro pager(page, per_page, total, endpoint) %}
+  <div class="pager">
+    <span>Page {{ page }} / {{ ((total + per_page - 1) // per_page) or 1 }}</span>
+    <div>
+      {% if page > 1 %}<a class="button" href="{{ url_for(endpoint, page=page - 1, **kwargs) }}">← Prev</a>{% endif %}
+      {% if page * per_page < total %}<a class="button" href="{{ url_for(endpoint, page=page + 1, **kwargs) }}">Next →</a>{% endif %}
+    </div>
+  </div>
+{% endmacro %}
+
+{# Horizontal bar chart: rows of (label, value, href or none). #}
+{% macro hbars(rows, unit='', css='bar-accent', width=1100) %}
+  {% set peak = namespace(v=0) %}
+  {% for r in rows %}{% if (r[1] or 0)|abs > peak.v %}{% set peak.v = (r[1] or 0)|abs %}{% endif %}{% endfor %}
+  <svg class="chart" viewBox="0 0 {{ width }} {{ rows|length * 26 + 4 }}" role="img" aria-label="Bar chart">
+    {% for label, value, href in rows %}
+      {% set y = loop.index0 * 26 %}{% set w = (width - 280) * ((value or 0)|abs) / (peak.v or 1) %}
+      <text x="0" y="{{ y + 16 }}" class="label">{{ label }}</text>
+      <rect x="150" y="{{ y + 6 }}" width="{{ [w, 1]|max }}" height="13" class="{{ css }}"><title>{{ label }}: {{ value|number }}{{ unit }}</title></rect>
+      <text x="{{ 158 + w }}" y="{{ y + 16 }}">{{ value|number }}{{ unit }}</text>
+    {% endfor %}
+  </svg>
 {% endmacro %}

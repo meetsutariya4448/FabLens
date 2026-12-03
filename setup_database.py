@@ -16,7 +16,12 @@ from psycopg2 import sql
 BASE = Path(__file__).resolve().parent
 
 
-def setup(name, csv_path):
+def setup(name, csv_path, admin_uri=None, psql="psql", host=None):
+    """Create database `name`, load SECOM with the original Phase 2 scripts, add roles.
+
+    admin_uri/psql/host let the one-command launcher (start.py) point this at its
+    private PostgreSQL server. Without them the standard PG* environment variables apply.
+    """
     if not re.fullmatch(r"[a-z][a-z0-9_]{0,31}", name):
         raise ValueError("Choose a lowercase database name of at most 32 letters, digits or underscores.")
     if (BASE / "database.ini").exists():
@@ -28,7 +33,7 @@ def setup(name, csv_path):
         raise ValueError("Expected the original 1,567-row, 592-column Kaggle SECOM CSV.")
     if sorted(int(r[-1]) for r in rows[1:]).count(-1) != 1463:
         raise ValueError("Unexpected quality-label distribution.")
-    admin = psycopg2.connect(dbname="postgres")
+    admin = psycopg2.connect(admin_uri) if admin_uri else psycopg2.connect(dbname="postgres")
     admin.autocommit = True
     try:
         with admin.cursor() as cur:
@@ -48,10 +53,12 @@ def setup(name, csv_path):
     if csv_path.resolve() != destination.resolve():
         shutil.copy2(csv_path, destination)
     for script in ["01_schema.sql", "02_load_data.sql"]:
-        subprocess.run(["psql", "-X", "-v", "ON_ERROR_STOP=1", "-d", name,
+        target = admin_uri.rsplit("/", 1)[0] + "/" + name if admin_uri else name
+        subprocess.run([psql, "-X", "-q", "-v", "ON_ERROR_STOP=1", "-d", target,
                         "-f", str(BASE / "database" / script)],
-                       cwd=BASE / "database", check=True, stdout=subprocess.DEVNULL)
-    conn = psycopg2.connect(dbname=name)
+                       cwd=BASE / "database", check=True, stdout=subprocess.DEVNULL,
+                       env={**os.environ, "PGOPTIONS": "-c client_min_messages=warning"})
+    conn = psycopg2.connect(admin_uri.rsplit("/", 1)[0] + "/" + name) if admin_uri else psycopg2.connect(dbname=name)
     config = ConfigParser(interpolation=None)
     try:
         with conn.cursor() as cur:
@@ -67,7 +74,7 @@ def setup(name, csv_path):
                 cur.execute(sql.SQL("GRANT USAGE ON SCHEMA public TO {}").format(sql.Identifier(role)))
                 cur.execute(sql.SQL("ALTER ROLE {} SET statement_timeout='20s'").format(sql.Identifier(role)))
                 cur.execute(sql.SQL("ALTER ROLE {} SET idle_in_transaction_session_timeout='30s'").format(sql.Identifier(role)))
-                config[kind] = {"host": os.environ.get("PGHOST", "localhost"), "port": port,
+                config[kind] = {"host": host or os.environ.get("PGHOST", "localhost"), "port": port,
                                 "database": name, "user": role, "password": password}
             reader = sql.Identifier(name + "_reader")
             logger = sql.Identifier(name + "_logger")
@@ -79,12 +86,35 @@ def setup(name, csv_path):
         conn.commit()
     finally:
         conn.close()
-    path = BASE / "database.ini"
-    with path.open("x") as stream:
-        config.write(stream)
-    path.chmod(0o600)
+    write_config(config)
     print(f"Created {name}, imported real SECOM data, and configured separate restricted roles.")
     print("Local credentials saved to ignored database.ini with owner-only permissions.")
+
+
+def write_config(config):
+    path = BASE / "database.ini"
+    with path.open("w") as stream:
+        config.write(stream)
+    path.chmod(0o600)
+
+
+def reset_role_passwords(name, admin_uri, host):
+    """Recreate a lost database.ini for an existing database by issuing new role passwords."""
+    conn = psycopg2.connect(admin_uri)
+    conn.autocommit = True
+    config = ConfigParser(interpolation=None)
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT current_setting('port')")
+            port = cur.fetchone()[0]
+            for kind in ["reader", "logger"]:
+                role = name + "_" + kind
+                password = secrets.token_urlsafe(32)
+                cur.execute(sql.SQL("ALTER ROLE {} PASSWORD %s").format(sql.Identifier(role)), (password,))
+                config[kind] = {"host": host, "port": port, "database": name, "user": role, "password": password}
+    finally:
+        conn.close()
+    write_config(config)
 
 
 if __name__ == "__main__":

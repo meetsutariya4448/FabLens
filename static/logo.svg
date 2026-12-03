@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" fill="#161614">
+  <title>FabLens</title>
+  <rect x="30" y="30" width="40" height="40"/>
+  <g>
+    <rect x="36" y="12" width="6" height="18"/><rect x="47" y="12" width="6" height="18"/><rect x="58" y="12" width="6" height="18"/>
+    <rect x="36" y="70" width="6" height="18"/><rect x="47" y="70" width="6" height="18"/><rect x="58" y="70" width="6" height="18"/>
+    <rect x="12" y="36" width="18" height="6"/><rect x="12" y="47" width="18" height="6"/><rect x="12" y="58" width="18" height="6"/>
+    <rect x="70" y="36" width="18" height="6"/><rect x="70" y="47" width="18" height="6"/><rect x="70" y="58" width="18" height="6"/>
+  </g>
+  <g fill="none" stroke="#161614" stroke-width="5" stroke-linecap="square">
+    <path d="M14 28V14H28"/><path d="M72 14H86V28"/><path d="M86 72V86H72"/><path d="M28 86H14V72"/>
+  </g>
+  <circle cx="50" cy="50" r="10" fill="none" stroke="#efede6" stroke-width="3.5"/>
+  <circle cx="50" cy="50" r="3" fill="#efede6"/>
+</svg>

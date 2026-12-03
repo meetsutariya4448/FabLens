@@ -1,4 +1,23 @@
-{% extends 'base.html' %}{% from 'macros.html' import result_table %}{% block title %}Run {{ run[0] }}{% endblock %}{% block content %}
-<a class="text-link" href="{{ url_for('runs') }}">All manufacturing runs</a><div class="page-heading"><div><p class="eyebrow">MANUFACTURING OBSERVATION</p><h1>Run {{ run[0] }}</h1><p class="lead">{{ run[1] }} · {{ run[3] }}</p></div><span class="pill {{ 'success' if run[2]=='Pass' else 'danger' }}">{{ run[2] }}</span></div>
-<div class="stats-grid three"><article class="stat"><span>Measurement slots</span><strong>{{ summary[0] }}</strong><small>One row per process variable</small></article><article class="stat"><span>Available readings</span><strong>{{ summary[1] }}</strong><small>Nonmissing sensor values</small></article><article class="stat"><span>Missing readings</span><strong>{{ summary[2] }}</strong><small>Preserved as NULL</small></article></div>
-<section class="card"><div class="section-heading"><div><h2>Process measurements</h2><p>Features are anonymous. Units and physical sensor names are not supplied.</p></div></div>{{ result_table(result) }}<div class="pagination"><span>Page {{ page }} · 50 measurements per page</span><div>{% if page>1 %}<a class="button secondary" href="{{ url_for('run_detail',run_id=run[0],page=page-1) }}">Previous</a>{% endif %}{% if page*50<summary[0] %}<a class="button secondary" href="{{ url_for('run_detail',run_id=run[0],page=page+1) }}">Next</a>{% endif %}</div></div></section>{% endblock %}
+{% extends 'base.html' %}
+{% from 'macros.html' import sheet_head, result_table, pager, stamp %}
+{% block title %}Run {{ run[0] }}{% endblock %}
+{% block content %}
+{% call sheet_head('03', '<a href="' ~ url_for('runs') ~ '">← All runs</a>', 'Ref / FL-03 / Run ' ~ run[0], 'Run ' ~ run[0],
+                   'Recorded ' ~ run[1] ~ ' · source: ' ~ run[3],
+                   [('Outcome', run[2])]) %}
+  <form method="post" action="{{ url_for('analysis', kind='similar') }}">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="run_id" value="{{ run[0] }}"><input type="hidden" name="count" value="10">
+    <button class="button primary" type="submit" data-busy="Searching…">Find similar runs</button>
+  </form>
+{% endcall %}
+<div class="ledger three">
+  <div><span class="label">Measurement slots</span><strong>{{ summary[0] }}</strong><small>one per variable</small></div>
+  <div><span class="label">Readings</span><strong>{{ summary[1] }}</strong><small>with a value</small></div>
+  <div><span class="label">Missing</span><strong>{{ summary[2] }}</strong><small>stored as NULL</small></div>
+</div>
+<section class="section">
+  <div class="section-head"><div><p class="label">process_measurement</p><h2>Measurements</h2><p>Anonymous features; SECOM publishes no units.</p></div></div>
+  {{ result_table(result) }}
+  {{ pager(page, 50, summary[0], 'run_detail', run_id=run[0]) }}
+</section>
+{% endblock %}

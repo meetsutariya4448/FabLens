@@ -1,0 +1,75 @@
+{% extends 'base.html' %}
+{% from 'macros.html' import logo %}
+{% block title %}Chat{% endblock %}
+{% block body_class %}chat-page{% endblock %}
+{% block content %}
+<div class="chat" id="chat" data-connected="{{ 1 if gemini_connected else 0 }}" data-csrf="{{ csrf }}"
+     data-ask-url="{{ url_for('api_ask') }}" data-connect-url="{{ url_for('api_connect') }}">
+  <div class="chat-scroll" id="chat-scroll">
+    <div class="chat-intro" id="chat-intro" {% if messages %}hidden{% endif %}>
+      <div>
+        {{ logo() }}
+        <h1>FabLens</h1>
+        <p class="lead">Ask about semiconductor manufacturing quality in plain English. Gemini chooses a tool, PostgreSQL answers with read-only SQL, and every result is verified and logged.</p>
+        <span class="label">SECOM · 1,567 runs · 590 process variables · 924,530 measurements</span>
+      </div>
+    </div>
+    <div class="chat-inner" id="chat-log">
+      {% for m in messages %}{% include '_message.html' %}{% endfor %}
+    </div>
+  </div>
+
+  <div class="composer-wrap">
+    <div class="suggestions" id="suggestions" {% if messages %}hidden{% endif %}>
+      {% for n, short, full in [
+          (1, 'Variables that differ most between pass and fail', examples[0][1]),
+          (2, 'Failed runs with unusual measurements', examples[1][1]),
+          (4, 'Compare variables 40, 59 and 103', examples[3][1]),
+          (5, 'Runs similar to run 825', examples[4][1]),
+          (6, 'How many runs passed and failed?', examples[5][1])] %}
+        <button type="button" class="chip" data-question="{{ full }}" title="{{ full }}"><b>R{{ n }}</b>{{ short }}</button>
+      {% endfor %}
+    </div>
+    <form class="composer {{ 'locked' if not gemini_connected }}" id="composer" method="post" action="{{ url_for('api_ask') }}">
+      <label for="question" class="skip">Your question</label>
+      <textarea id="question" name="question" rows="1" maxlength="2000" required
+                placeholder="{{ 'Ask about runs, variables, failures, missing values…' if gemini_connected else 'Connect Gemini to start chatting' }}">{{ draft }}</textarea>
+      <button class="button primary send" type="submit" id="send">Send ↵</button>
+    </form>
+    <div class="composer-note">
+      <span class="hint">Read-only access · results verified against PostgreSQL · Shift+Enter for a new line</span>
+      <span>
+        {% if messages %}<form method="post" action="{{ url_for('chat_new') }}" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}"><button type="submit">New chat</button></form>{% endif %}
+        <button type="button" data-open-modal>{{ 'Change API key' if gemini_connected else 'Connect Gemini' }}</button>
+      </span>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block modal %}
+<div class="modal" id="connect-modal" {% if gemini_connected %}hidden{% endif %} role="dialog" aria-modal="true" aria-labelledby="connect-title">
+  <div class="modal-card">
+    <header><span class="label">Setup · Gemini API</span><button type="button" class="button ghost" data-close-modal aria-label="Close">✕</button></header>
+    <div class="modal-body">
+      <h2 id="connect-title">Connect Gemini</h2>
+      <p class="muted">FabLens uses Google Gemini to understand your questions. Connect your own free key once; it is saved only on this computer.</p>
+      <ol class="steps">
+        <li><a href="{{ key_url }}" target="_blank" rel="noopener">Open Google AI Studio</a> and sign in with your Google account.</li>
+        <li>Click <strong>Create API key</strong> and copy it.</li>
+        <li>Paste it below and press Connect.</li>
+      </ol>
+      <form id="connect-form">
+        <label>Gemini API key<input name="api_key" id="api-key" type="password" autocomplete="off" placeholder="AIza…" required></label>
+        <p class="modal-error" id="connect-error" role="alert"></p>
+        <div class="actions">
+          <button type="button" class="button ghost" data-close-modal>Cancel</button>
+          <a class="button" href="{{ key_url }}" target="_blank" rel="noopener">Get a key ↗</a>
+          <button type="submit" class="button primary" id="connect-btn">Connect</button>
+        </div>
+      </form>
+      <p class="hint">Cancel to browse Dataset, Analyses, Runs, Variables and History. Chat unlocks after you connect.</p>
+    </div>
+  </div>
+</div>
+{% endblock %}

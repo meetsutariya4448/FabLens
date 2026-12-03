@@ -1,0 +1,43 @@
+{% extends 'base.html' %}
+{% from 'macros.html' import sheet_head %}
+{% block title %}Gemini settings{% endblock %}
+{% block content %}
+{{ sheet_head('—', 'Setup', 'Ref / FL-00 / Gemini API', 'Gemini connection',
+              'FabLens uses Google Gemini as its LLM. Each user connects their own free API key; it is stored only in the local ' ~ env_path ~ ' file and never committed.',
+              [('Status', 'Connected' if masked else 'Not connected'), ('Model', gemini_model if masked else '—')]) }}
+{% if masked %}
+  <section class="section">
+    <div class="section-head"><div><p class="label">Current key</p><h2>Connected</h2></div><span class="stamp pass solid">Active</span></div>
+    <dl class="kv"><dt>API key</dt><dd><code>{{ masked }}</code></dd><dt>Model</dt><dd>{{ gemini_model }}</dd></dl>
+    {% if models %}
+      <form method="post" class="form-row">
+        <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="model">
+        <label>Change model<select name="model">{% for m in models %}<option value="{{ m }}" {{ 'selected' if m == gemini_model }}>{{ m }}</option>{% endfor %}</select></label>
+        <button class="button" type="submit">Save model</button>
+      </form>
+      <p class="hint">Models available to this key. A “flash” model is fast and works on the free tier.</p>
+    {% endif %}
+    <form method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="disconnect">
+      <button class="button ghost" type="submit">Remove key from this computer</button></form>
+  </section>
+{% endif %}
+<section class="section">
+  <div class="section-head"><div><p class="label">Procedure</p><h2>{{ 'Replace key' if masked else 'Connect in three steps' }}</h2></div></div>
+  <ol class="steps">
+    <li><a href="{{ key_url }}" target="_blank" rel="noopener">Open Google AI Studio</a> and sign in with your Google account.</li>
+    <li>Click <strong>Create API key</strong> (free tier, no billing needed) and copy it.</li>
+    <li>Paste it here and press Connect. FabLens checks it with Google and picks a model automatically.</li>
+  </ol>
+  <form method="post" class="form-row">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="connect">
+    <label>Gemini API key<input name="api_key" type="password" autocomplete="off" placeholder="AIza…" required></label>
+    <a class="button" href="{{ key_url }}" target="_blank" rel="noopener">Get a key ↗</a>
+    <button class="button primary" type="submit" data-busy="Checking…">Connect</button>
+  </form>
+  <p class="hint">Terminal alternative: put GEMINI_API_KEY=your-key in a .env file next to start.py.</p>
+</section>
+<section class="section">
+  <div class="section-head"><div><p class="label">Notice</p><h2>How your data is used</h2></div></div>
+  <p class="muted">Gemini receives your question, the database schema and up to 40 rows of each tool result so it can explain them. SECOM is a public dataset. The agent connects through a read-only database role and cannot change any data.</p>
+</section>
+{% endblock %}

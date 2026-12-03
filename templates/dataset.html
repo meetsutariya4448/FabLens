@@ -1,0 +1,86 @@
+{% extends 'base.html' %}
+{% from 'macros.html' import sheet_head, result_table, hbars, stamp %}
+{% block title %}Dataset{% endblock %}
+{% block content %}
+{{ sheet_head('01', 'Dataset<br>&amp; schema<br>record', 'Ref / FL-01 / SECOM · UCI Machine Learning Repository',
+              'Manufacturing dataset',
+              'The SECOM semiconductor dataset as stored in PostgreSQL: one row per run, 590 anonymous sensor variables, pass/fail labels and missing readings kept as NULL.',
+              [('Source', 'UCI SECOM / Kaggle copy'), ('Period', period[0] ~ ' – ' ~ period[1]), ('Database', 'PostgreSQL 16 · 7 tables')]) }}
+
+<div class="ledger">
+  <div><span class="label">Manufacturing runs</span><strong>{{ summary[0]|number }}</strong><small>one per CSV row</small></div>
+  <div><span class="label">Process variables</span><strong>{{ summary[1]|number }}</strong><small>feature_0 … feature_589</small></div>
+  <div><span class="label">Measurements</span><strong>{{ summary[2]|number }}</strong><small>{{ summary[4]|number }} with a value</small></div>
+  <div><span class="label">Missing readings</span><strong>{{ '%.2f'|format(100 * summary[3] / summary[2]) if summary[2] else 0 }}%</strong><small>{{ summary[3]|number }} stored as NULL</small></div>
+</div>
+
+<div class="cols-2">
+  <section class="section">
+    <div class="section-head"><div><p class="label">quality_result</p><h2>Quality outcomes</h2><p>SECOM encoding: −1 = pass, 1 = fail</p></div><a class="hint" href="{{ url_for('runs', outcome='fail') }}">Failed runs →</a></div>
+    {% set p = outcomes.rows[0] %}{% set f = outcomes.rows[1] %}
+    <svg class="chart" viewBox="0 0 600 16" role="img" aria-label="Pass {{ p[2] }} percent, fail {{ f[2] }} percent">
+      <rect x="0" y="0" width="{{ 6 * p[2] }}" height="16" class="bar-pass"></rect>
+      <rect x="{{ 6 * p[2] }}" y="0" width="{{ 6 * f[2] }}" height="16" class="bar-fail"></rect>
+    </svg>
+    {% for row in outcomes.rows %}
+      <div class="outcome-line">{{ stamp(row[0]) }}<span>{{ row[1]|number }} runs</span><span class="big-figure">{{ row[2] }}%</span></div>
+    {% endfor %}
+  </section>
+  <section class="section">
+    <div class="section-head"><div><p class="label">manufacturing_run</p><h2>Runs per week</h2><p>Stacked by outcome · weeks starting Monday</p></div>
+      <div class="legend"><span><i class="pass"></i>Pass</span><span><i class="fail"></i>Fail</span></div></div>
+    {% set peak = namespace(v=1) %}{% for w, a, b in weeks %}{% if a + b > peak.v %}{% set peak.v = a + b %}{% endif %}{% endfor %}
+    {% set slot = 570 / (weeks|length or 1) %}
+    <svg class="chart" viewBox="0 0 600 190" role="img" aria-label="Runs per week by outcome">
+      <line x1="20" y1="160" x2="600" y2="160" class="axis"></line>
+      {% for week, passed, failed in weeks %}
+        {% set x = 25 + loop.index0 * slot %}{% set hp = 130 * passed / peak.v %}{% set hf = 130 * failed / peak.v %}
+        <rect x="{{ x }}" y="{{ 160 - hp }}" width="{{ slot * 0.62 }}" height="{{ hp }}" class="bar-pass"><title>Week of {{ week }}: {{ passed }} passed</title></rect>
+        <rect x="{{ x }}" y="{{ 160 - hp - hf }}" width="{{ slot * 0.62 }}" height="{{ hf }}" class="bar-fail"><title>Week of {{ week }}: {{ failed }} failed</title></rect>
+        <text x="{{ x }}" y="{{ 152 - hp - hf }}">{{ passed + failed }}</text>
+        {% if loop.index0 % 2 == 0 %}<text x="{{ x }}" y="178">{{ week }}</text>{% endif %}
+      {% endfor %}
+    </svg>
+    <p class="hint">Dates use the actual production time. The Kaggle CSV writes dates with day ≤ 12 as YYYY-DD-MM; stored values are kept exactly as loaded in Phase 2.</p>
+  </section>
+</div>
+
+<div class="cols-2">
+  <section class="section">
+    <div class="section-head"><div><p class="label">process_measurement · NULL</p><h2>Most missing variables</h2></div><a class="hint" href="{{ url_for('analysis', kind='missing') }}">Full analysis →</a></div>
+    {% set rows = [] %}{% for r in missing.rows %}{% set _ = rows.append((r[1], r[4], none)) %}{% endfor %}
+    {{ hbars(rows, '%', 'bar-fail', 620) }}
+  </section>
+  <section class="section">
+    <div class="section-head"><div><p class="label">Row counts</p><h2>Tables</h2></div></div>
+    <div class="index-list">
+      {% for table, link in [('dataset_source', none), ('manufacturing_run', url_for('runs')), ('quality_result', url_for('analysis', kind='outcomes')),
+                             ('process_variable', url_for('variables')), ('process_measurement', url_for('variables')),
+                             ('agent_query', url_for('history')), ('tool_invocation', url_for('history'))] %}
+        <a href="{{ link or '#schema' }}"><span>{{ table }}</span><span>{{ counts[table]|number }} rows</span></a>
+      {% endfor %}
+    </div>
+  </section>
+</div>
+
+<section class="section" id="schema">
+  <div class="section-head"><div><p class="label">get_database_schema() · live from pg_catalog</p><h2>Schema &amp; relationships</h2>
+    <p>The seven Phase 2 tables. The agent receives this same schema before answering.</p></div></div>
+  <svg class="chart" viewBox="0 0 1100 260" role="img" aria-label="Entity relationship diagram">
+    {% for x, y, name in [(20,24,'dataset_source'),(400,24,'manufacturing_run'),(800,24,'quality_result'),(400,170,'process_measurement'),(800,170,'process_variable'),(20,150,'agent_query'),(20,215,'tool_invocation')] %}
+      <rect x="{{ x }}" y="{{ y }}" width="260" height="38" class="box"></rect>
+      <text x="{{ x + 130 }}" y="{{ y + 24 }}" text-anchor="middle" class="label">{{ name }}</text>
+    {% endfor %}
+    <g class="axis" stroke-width="1.5">
+      <line x1="280" y1="43" x2="400" y2="43"></line><line x1="660" y1="43" x2="800" y2="43"></line>
+      <line x1="530" y1="62" x2="530" y2="170"></line><line x1="660" y1="189" x2="800" y2="189"></line>
+      <line x1="150" y1="188" x2="150" y2="215"></line>
+    </g>
+    <text x="290" y="36">PROVIDES N:1</text><text x="670" y="36">HAS_QUALITY 1:1</text>
+    <text x="538" y="120">HAS_MEASUREMENT 1:N</text><text x="670" y="182">MEASURES N:1</text><text x="158" y="206">INVOKES 1:N</text>
+  </svg>
+  <details class="sql"><summary>Columns ({{ schema.rows|length }})</summary>{{ result_table(schema) }}</details>
+  <details class="sql"><summary>Keys &amp; constraints ({{ schema.constraints|length }})</summary>
+    {{ result_table({'columns': ['table_name', 'constraint_name', 'definition'], 'rows': schema.constraints, 'row_count': schema.constraints|length}) }}</details>
+</section>
+{% endblock %}

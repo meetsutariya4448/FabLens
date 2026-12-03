@@ -1,13 +1,23 @@
 """FabLens analytical SQL, extending the preserved Phase 2 queries."""
 
+# The Kaggle CSV writes dates whose day is <= 12 as YYYY-DD-MM (2008-08-01 appears as
+# 2008-01-08). Stored values are kept exactly as loaded in Phase 2; this expression gives
+# the actual production time (July 19 - October 17, 2008) for display and date grouping.
+ACTUAL_TIME = """CASE WHEN EXTRACT(DAY FROM mr.run_timestamp) <= 12
+    THEN make_timestamp(EXTRACT(YEAR FROM mr.run_timestamp)::int, EXTRACT(DAY FROM mr.run_timestamp)::int,
+                        EXTRACT(MONTH FROM mr.run_timestamp)::int, EXTRACT(HOUR FROM mr.run_timestamp)::int,
+                        EXTRACT(MINUTE FROM mr.run_timestamp)::int, EXTRACT(SECOND FROM mr.run_timestamp))
+    ELSE mr.run_timestamp END"""
+
+# The seven representative natural-language requests from the Phase 1 proposal.
 EXAMPLES = [
-    ("differences", "Which process variables show the largest differences between passed and failed runs?"),
-    ("abnormal", "Show all failed runs with at least three unusually high or low measurements."),
+    ("differences", "Which process variables show the largest differences between successful and failed manufacturing runs?"),
+    ("abnormal", "Show me all failed manufacturing runs where at least three process measurements were unusually high or low."),
     ("missing", "Which ten process variables have the highest percentage of missing values?"),
-    ("compare", "Compare variables 40, 59 and 103 between passed and failed runs."),
-    ("similar", "Find manufacturing runs similar to run 825."),
+    ("compare", "Compare the average values of process variables 40, 59, and 103 between passed and failed manufacturing runs."),
+    ("similar", "Find manufacturing runs that have measurement patterns similar to manufacturing run 825."),
     ("outcomes", "How many manufacturing runs passed and how many failed?"),
-    ("failed_means", "Which variables have the highest average values among failed runs?"),
+    ("failed_means", "Show the process variables with the highest average values among failed manufacturing runs."),
 ]
 
 OUTCOMES = """
@@ -94,12 +104,46 @@ FAILED_MEANS = """
     ORDER BY AVG(pm.value) DESC NULLS LAST, pm.variable_id LIMIT %s
 """
 
+# Request 5: run similarity. Each reading becomes a z-score against its variable's
+# global mean and sample standard deviation (clipped to +/-5 so a single extreme
+# sensor cannot dominate). The distance between two runs is the root-mean-square
+# z-score difference over the variables BOTH runs measured. Candidate runs must
+# share at least half of the target run's measured variables.
+SIMILAR = """
+    WITH stats AS (
+        SELECT variable_id, AVG(value) AS mu, STDDEV(value) AS sigma
+        FROM process_measurement GROUP BY variable_id HAVING STDDEV(value) > 0
+    ), z AS (
+        SELECT pm.run_id, pm.variable_id,
+               GREATEST(-5, LEAST(5, (pm.value - s.mu) / s.sigma)) AS z
+        FROM process_measurement pm JOIN stats s ON s.variable_id = pm.variable_id
+        WHERE pm.value IS NOT NULL
+    ), target AS (
+        SELECT variable_id, z FROM z WHERE run_id = %s
+    ), distances AS (
+        SELECT z.run_id, COUNT(*) AS shared_variables,
+               SQRT(AVG((z.z - t.z) ^ 2)) AS distance
+        FROM z JOIN target t ON t.variable_id = z.variable_id
+        WHERE z.run_id <> %s
+        GROUP BY z.run_id
+        HAVING COUNT(*) >= 0.5 * (SELECT COUNT(*) FROM target)
+    )
+    SELECT d.run_id, mr.run_timestamp,
+           CASE WHEN qr.is_pass THEN 'Pass' ELSE 'Fail' END AS outcome,
+           d.shared_variables, ROUND(d.distance::numeric, 4) AS distance
+    FROM distances d
+    JOIN manufacturing_run mr ON mr.run_id = d.run_id
+    JOIN quality_result qr ON qr.run_id = d.run_id
+    ORDER BY d.distance, d.run_id
+    LIMIT %s
+"""
+
 ANALYSES = {
     "outcomes": ("Manufacturing outcomes", OUTCOMES, "Counts and percentages of all labeled manufacturing runs."),
     "differences": ("Variables that separate outcomes", DIFFERENCES, "Signed mean difference divided by the overall sample standard deviation. Ranked by absolute difference; association does not establish causation."),
     "abnormal": ("Abnormal failed runs", ABNORMAL, "All failed runs with at least three readings more than the selected number of standard deviations from their variable’s global mean."),
     "missing": ("Missing measurement analysis", MISSING, "NULL readings as a percentage of all measurement slots for each variable. Missing values are not zero."),
     "compare": ("Compare quality groups", COMPARE, "Counts, missing readings, averages and sample standard deviations for the selected anonymous process variables."),
-    "similar": ("Find similar manufacturing runs", None, "Request 5 is pending selection and approval of a similarity method. No distances or matches have been fabricated."),
+    "similar": ("Similar manufacturing runs", SIMILAR, "Readings are standardized per variable (z-scores, clipped at ±5). Distance is the root-mean-square z difference over variables both runs measured; lower means more similar. Runs must share at least half of the target's measured variables."),
     "failed_means": ("Highest averages among failed runs", FAILED_MEANS, "Raw averages among failed runs. Anonymous variables may use different scales; this ranking does not establish physical importance."),
 }
