@@ -76,7 +76,7 @@ Failed requests and calls are retained. Original synthetic seeds are labeled as 
 python -m unittest discover -s tests -v
 ```
 
-Tests query the actual local database and compare analyses against the included CSV using independent Python statistics. They add genuine test activity to the log tables. They do not delete manufacturing data or run the original initialization scripts. See `docs/testing.txt` for observed results, browser checks and restoration evidence.
+Tests query the actual local database and compare analyses against the included CSV using independent Python statistics. They add genuine test activity to the log tables. They do not delete manufacturing data or run the original initialization scripts. Fourteen automated tests passed against PostgreSQL 15.19. All six analyses were checked in the browser, and the database dump restored successfully into a separate database.
 
 ## Database dump and restoration
 
@@ -101,8 +101,7 @@ Restore only into a new database. Configure suitable local reader/logger roles b
 - `originals/`: unchanged Phase 1 and Phase 2 PDF reports.
 - `templates/`, `static/`: FabLens interface with local assets and no external frontend service.
 - `tests/`: database and route checks.
-- `docs/`: illustrated manual, implementation report, screenshots, test evidence, SQL changes, and demonstration script.
-- `COURSE_ALIGNMENT.md`: course sources, corresponding files, and documented versus unspecified details.
+- `docs/`: illustrated user manual, final report, application screenshots, and demonstration script.
 
 GitHub repository: [meetsutariya4448/FabLens](https://github.com/meetsutariya4448/FabLens).
 
